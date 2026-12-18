@@ -41,7 +41,7 @@ cargo build --release
 | `wisp fmt app.wsp [--check]` | re-indents to 2 spaces per block, trims trailing spaces |
 | `wisp new name` | creates `name/app.wsp` |
 
-Examples are in [examples/](examples/). `examples/counter` is the two-file
+Examples are in [examples/](examples/): `hello`, `counter` (lists, `show`/`else`, imports, styles), `todos` (classes, `for`, `bind`), `themes` (runtime theme switch), `shapes` (inheritance), `layout` (maps, `@children`, `stack`). `examples/counter` is the two-file
 program from section 14 of the spec.
 
 ## Tests

@@ -1,0 +1,47 @@
+// Lists, classes, two-way binding, for loops and functions.
+widget Todos
+  var items: list<Todo> = []
+  var draft: string = ""
+
+  @column padding: 16, spacing: 8
+    @row spacing: 8
+      @input bind: draft, placeholder: "new todo"
+        submit
+          add()
+      @button "add"
+        click
+          add()
+    for t in items
+      @row spacing: 8
+        @text t.title, color: t.done ? gray : black
+        @button t.done ? "undo" : "done"
+          click
+            t.toggle()
+        @button "x"
+          click
+            items.remove_at(items.index_of(t))
+    hide items.length > 0
+      @text "nothing to do"
+    @text "${left()} left"
+
+  fn add()
+    if draft.trim() != ""
+      items.push(Todo(draft.trim()))
+      draft = ""
+
+  fn left() -> int
+    let n = 0
+    for t in items
+      if not t.done
+        n += 1
+    return n
+
+class Todo
+  var title: string
+  var done: bool = false
+
+  construct(title: string)
+    this.title = title
+
+  fn toggle()
+    done = not done

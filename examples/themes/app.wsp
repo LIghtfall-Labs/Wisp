@@ -1,0 +1,27 @@
+// Themes, theme tokens, switching at runtime, and a styles block.
+theme
+  primary: #4f46e5
+  surface: #f4f4f8
+  text: #111111
+
+theme dark
+  primary: #a5b4fc
+  surface: #1c1c24
+  text: #f2f2f2
+
+widget Themes
+  var dark: bool = false
+
+  @column padding: 24, spacing: 12, id: card
+    @text "Light or dark?", size: 24, id: title
+    @button dark ? "go light" : "go dark"
+      click
+        dark = not dark
+        use_theme(dark ? "dark" : "light")
+
+styles
+  card
+    bg: theme.surface
+    radius: 8
+  title
+    color: theme.primary

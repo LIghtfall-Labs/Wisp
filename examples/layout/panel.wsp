@@ -1,0 +1,9 @@
+widget Panel(title: string)
+  var open: bool = true
+
+  @column bg: orange, padding: 8
+    @button open ? "close $title" : "open $title"
+      click
+        open = not open
+    show open
+      @children

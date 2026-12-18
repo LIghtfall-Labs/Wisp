@@ -1,0 +1,33 @@
+// Classes, inheritance, methods and a widget-typed variable.
+widget Shapes
+  var shape: Shape = Square(2)
+
+  @column spacing: 8, padding: 16
+    @text "${shape.name}: area ${shape.area()}"
+    @button "bigger square"
+      click
+        shape = Square(shape.area() > 4 ? 5 : 3)
+    @button "circle"
+      click
+        shape = Circle(2)
+
+class Shape
+  var name: string = "shape"
+  fn area() -> float
+    return 0.0
+
+class Square extends Shape
+  var side: int
+  construct(side: int)
+    this.side = side
+    name = "square"
+  fn area() -> float
+    return float(side * side)
+
+class Circle extends Shape
+  var r: int
+  construct(r: int)
+    this.r = r
+    name = "circle"
+  fn area() -> float
+    return 3.14 * float(r * r)

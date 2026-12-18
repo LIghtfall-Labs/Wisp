@@ -1,0 +1,20 @@
+// Conditional views, maps, children slots, a stack and a user widget.
+import "./panel.wsp"
+
+widget Layout
+  var scores: map<string, int> = {ann: 3}
+  var n: int = 0
+
+  @column padding: 16, spacing: 8
+    @Panel title: "scores"
+      @text "players: ${scores.length}"
+      @button "add player"
+        click
+          n += 1
+          scores["p$n"] = n * 10
+    show scores.length > 2
+      @text "a crowd!", color: orange
+    else
+      @text "needs more players"
+    @stack width: 120, height: 40
+      @text "absolute", x: 20, y: 10
