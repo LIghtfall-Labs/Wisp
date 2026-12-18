@@ -1,0 +1,34 @@
+# TODO
+
+## Next
+
+- [ ] VS Code TextMate grammar for `.wsp` (spec week 4).
+- [ ] `wisp run`: rebuild on file change instead of on page refresh.
+- [ ] `wisp fmt`: reflow code, not just indentation and whitespace.
+- [ ] Pre-render the first state of reactive parts as HTML instead of building it in script.
+- [ ] Install clippy and clean up its warnings.
+- [ ] Measure and report the real runtime size (minified and gzipped).
+
+## Known limits
+
+- [ ] A missing map key reads as `undefined` but is typed `V`, not `V?` (see the `shortcut:` comment in `types.rs`).
+- [ ] A raw object pushed into a reactive list is not `===` to the proxy read back, so `contains` is false (see `codegen/mod.rs`).
+- [ ] `theme.x` works only directly as a property value, not inside expressions.
+- [ ] Function calls take positional arguments only.
+- [ ] Dotted `@` targets are not supported.
+- [ ] `bind` supports only `string`.
+
+## Later (from the spec)
+
+- [ ] Standard library and package manager.
+- [ ] Browser playground.
+- [ ] Widget inheritance (`extends`).
+- [ ] Local themes that add their own tokens.
+- [ ] `bind` for numeric types.
+- [ ] `bigint`.
+- [ ] More events and layout elements.
+
+## Testing
+
+- [ ] More browser tests: `hover`, `stack` layout, nested `for` loops, theme switching.
+- [ ] Run the browser tests in CI.
