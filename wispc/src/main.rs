@@ -5,7 +5,9 @@ use std::process::ExitCode;
 const USAGE: &str = "usage: wisp <command> ...
 
 commands:
-  build <file.wsp> [-o <dir>]    compile to <dir>/index.html (default dir: dist)
+  build <file.wsp> [-o <dir>] [--pwa]
+                                 compile to <dir>/index.html (default dir: dist); --pwa adds
+                                 a manifest and service worker from the `app` block
   run <file.wsp> [--port <n>]    serve on http://127.0.0.1:<n> (default 8080), rebuilding on refresh
   check <file.wsp>               type-check only
   fmt <file.wsp> [--check]       format the file in place (--check: only report)
@@ -70,13 +72,13 @@ fn parse_args(rest: &[String], flag: &str) -> Result<(PathBuf, Option<String>), 
 }
 
 fn build(rest: &[String]) -> Result<(), String> {
-    let (file, out) = parse_args(rest, "-o")?;
-    let html = wispc::build_file(&file)?;
+    let pwa = rest.iter().any(|a| a == "--pwa");
+    let rest: Vec<String> = rest.iter().filter(|a| *a != "--pwa").cloned().collect();
+    let (file, out) = parse_args(&rest, "-o")?;
     let dir = PathBuf::from(out.unwrap_or_else(|| "dist".into()));
-    fs::create_dir_all(&dir).map_err(|e| format!("cannot create `{}`: {e}", dir.display()))?;
-    let path = dir.join("index.html");
-    fs::write(&path, &html).map_err(|e| format!("cannot write `{}`: {e}", path.display()))?;
-    println!("wrote {} ({} bytes)", path.display(), html.len());
+    for f in wispc::pwa::build(&file, &dir, pwa)? {
+        println!("wrote {}", dir.join(f).display());
+    }
     Ok(())
 }
 

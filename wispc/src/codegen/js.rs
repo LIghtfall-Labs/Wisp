@@ -205,12 +205,14 @@ impl<'a> Gen<'a> {
         let joined = a.join(", ");
         if let ExprKind::Name(n) = &callee.kind {
             if self.c.info.res.get(&callee.id) == Some(&Res::Builtin) {
-                let is_str = self.ty(args[0].id) == Ty::Str;
+                let is_str = args.first().is_some_and(|a| self.ty(a.id) == Ty::Str);
                 return match (n.as_str(), is_str) {
                     ("int", true) => format!("$R.int({joined})"),
                     ("int", false) => format!("Math.trunc({joined})"),
                     ("float", true) => format!("$R.num({joined})"),
                     ("float", false) => format!("({joined})"),
+                    ("after", _) => format!("$R.after({joined})"),
+                    ("cancel", _) => format!("clearTimeout({joined})"),
                     _ => format!("$R.theme({joined})"),
                 };
             }
@@ -392,6 +394,13 @@ impl<'a> Gen<'a> {
             return self.element_js(inv, el, parent, ind);
         }
         let res = self.c.info.res.get(&inv.id).cloned().unwrap_or(Res::Local);
+        if let Res::Global(k, real) = &res {
+            let c = self.c;
+            if let Some(w) = c.prog.files[*k].externs.iter().flat_map(|x| &x.widgets).find(|w| w.name == *real) {
+                self.mark_file(*k);
+                return self.extern_widget_js(inv, w, &format!("{real}${k}"), parent, ind);
+            }
+        }
         let (callee, params): (String, Vec<String>) = match &res {
             Res::Global(k, real) if self.c.prog.files[*k].widgets.first().is_some_and(|w| w.name == *real) => {
                 self.mark_widget(*k);
@@ -448,6 +457,29 @@ impl<'a> Gen<'a> {
         out
     }
 
+    /// `$R.ext` gives the JavaScript widget a `div` and calls it again whenever an argument changes.
+    fn extern_widget_js(&mut self, inv: &Invoke, w: &crate::ast::ExternWidget, callee: &str, parent: &str, ind: usize) -> String {
+        let p = pad(ind);
+        let mut props = vec![];
+        let mut base: Vec<(&str, &Expr)> = vec![];
+        for (i, a) in inv.args.iter().enumerate() {
+            let pname = a.name.as_ref().map_or_else(|| w.params.get(i).map_or(String::new(), |p| p.name.clone()), |n| n.0.clone());
+            if w.params.iter().any(|p| p.name == pname) {
+                props.push(format!("{pname}: () => {}", self.expr(&a.value)));
+            } else {
+                base.push((a.name.as_ref().map_or("", |n| n.0.as_str()), &a.value));
+            }
+        }
+        let v = self.fresh("$e");
+        let mut classes = vec![];
+        let lines = self.style_args(&v, None, &base, &mut classes, ind);
+        let mut out = format!("{p}const {v} = $R.el({parent}, \"div\", {});\n{lines}", js_str(&classes.join(" ")));
+        for h in &inv.body {
+            out += &self.handler_js(&v, h, ind);
+        }
+        out + &format!("{p}$R.ext({v}, {callee}, {{{}}});\n", props.join(", "))
+    }
+
     /// Classes and runtime style updates for style properties. Returns JS lines.
     fn style_args(&mut self, v: &str, el: Option<&Element>, args: &[(&str, &Expr)], classes: &mut Vec<String>, ind: usize) -> String {
         let mut decls = vec![];
@@ -492,13 +524,21 @@ impl<'a> Gen<'a> {
         }
         let mut style: Vec<(&str, &Expr)> = vec![];
         let mut lines = String::new();
+        if el.name == "frame" && frame_sandboxed(inv) {
+            // set before `srcdoc`, so the frame never loads unsandboxed
+            lines += &format!("{p}{v}.sandbox = \"allow-scripts\";\n");
+        }
         for a in &inv.args {
             let name = match &a.name {
                 Some((n, _)) => n.as_str(),
                 None => el.positional.map_or("", |x| x.0),
             };
+            if name == "sandbox" {
+                continue;
+            }
+            let name = if name == "html" { "srcdoc" } else { name };
             let content = matches!((el.name, name), ("text", "value") | ("button" | "link", "label"));
-            let attr = matches!(name, "value" | "placeholder" | "href" | "alt" | "src")
+            let attr = matches!(name, "value" | "placeholder" | "href" | "alt" | "src" | "srcdoc")
                 || (el.name == "image" && matches!(name, "width" | "height"));
             if name == "bind" {
                 if let ExprKind::Name(n) = &a.value.kind {
@@ -532,13 +572,17 @@ impl<'a> Gen<'a> {
     }
 
     fn handler_js(&mut self, v: &str, h: &View, ind: usize) -> String {
-        let View::Handler { event, param, body, .. } = h else { return String::new() };
+        let View::Handler { event, param, combo, body, .. } = h else { return String::new() };
         let p = pad(ind);
         let pname = param.as_ref().map(|(n, _)| jid(n));
         let b = self.stmts(body, ind + 1);
         match *event {
             "click" => format!("{p}$R.on({v}, \"click\", () => {{\n{b}{p}}});\n"),
             "hover" => format!("{p}$R.hover({v}, ({}) => {{\n{b}{p}}});\n", pname.unwrap_or_else(|| "$h".into())),
+            "key" => {
+                let c = combo.as_ref().and_then(|(c, _)| crate::elements::key_combo(c).ok()).unwrap_or_default();
+                format!("{p}$R.key({v}, {}, () => {{\n{b}{p}}});\n", js_str(&c))
+            }
             "change" => {
                 let decl = pname.map_or(String::new(), |n| format!("{p}  const {n} = {v}.value;\n"));
                 format!("{p}$R.on({v}, \"input\", () => {{\n{decl}{b}{p}}});\n")
@@ -546,4 +590,9 @@ impl<'a> Gen<'a> {
             _ => format!("{p}$R.enter({v}, () => {{\n{b}{p}}});\n"),
         }
     }
+}
+
+/// A frame is sandboxed (scripts run, but with no access to the page) unless it says `sandbox: false`.
+pub(super) fn frame_sandboxed(inv: &Invoke) -> bool {
+    !inv.args.iter().any(|a| a.name.as_ref().is_some_and(|n| n.0 == "sandbox") && matches!(a.value.kind, ExprKind::Bool(false)))
 }

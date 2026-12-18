@@ -1,0 +1,4 @@
+import "./lib.wsp"
+
+widget App
+  @Lib

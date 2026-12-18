@@ -1,0 +1,6 @@
+app
+  name: "A"
+  title: "x"
+
+widget A
+  @text "a"

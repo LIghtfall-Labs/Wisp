@@ -1,0 +1,26 @@
+widget Ide
+  var notes: string = "start"
+  var saved: string = "nothing"
+  var status: string = "idle"
+  var pending: int = 0
+  var keys: int = 0
+
+  @column spacing: 4
+    @textarea bind: notes
+      key "ctrl+s"
+        saved = notes
+      key "shift+tab"
+        keys += 1
+      change v
+        cancel(pending)
+        status = "typing"
+        pending = after(50, () => done(v))
+    @text "saved: $saved"
+    @text "status: $status, keys: $keys"
+    @scroll height: 30
+      @text "a"
+      @text "b"
+    @frame html: "<b>$saved</b>"
+
+  fn done(v: string)
+    status = "rebuilt " + v

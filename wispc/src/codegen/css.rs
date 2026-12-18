@@ -41,6 +41,8 @@ impl Css {
                 "w-row" => ".w-row{display:flex;flex-direction:row}\n",
                 "w-stack" => ".w-stack{display:grid;grid-template:1fr/1fr;position:relative}.w-stack>:not(.w-abs){grid-area:1/1}\n",
                 "w-abs" => ".w-abs{position:absolute}\n",
+                "w-scroll" => ".w-scroll{display:flex;flex-direction:column;overflow:auto;min-height:0}\n",
+                "w-frame" => ".w-frame{border:0}\n",
                 _ => "",
             };
         }
@@ -62,6 +64,8 @@ pub fn base_class(el: &str) -> Option<&'static str> {
         "column" => Some("w-col"),
         "row" => Some("w-row"),
         "stack" => Some("w-stack"),
+        "scroll" => Some("w-scroll"),
+        "frame" => Some("w-frame"),
         _ => None,
     }
 }

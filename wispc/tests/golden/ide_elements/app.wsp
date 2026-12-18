@@ -1,0 +1,21 @@
+widget Editor
+  var notes: string = "hello"
+  var saved: string = ""
+  var timer: int = 0
+
+  @column spacing: 8
+    @scroll height: 120, spacing: 4
+      @text "line one"
+      @text "line two"
+    @textarea bind: notes, placeholder: "notes"
+      key "Ctrl+S"
+        saved = notes
+      change v
+        cancel(timer)
+        timer = after(300, () => log(v))
+    @textarea value: "fixed"
+    @frame html: "<p>static</p>", width: 200, height: 80
+    @frame html: "<p>$saved</p>", sandbox: false
+
+  fn log(v: string)
+    print "typed " + v

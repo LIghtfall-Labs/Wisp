@@ -1,0 +1,5 @@
+error: the `app` block needs a `name`
+ --> tests/errors/app_no_name.wsp:1:1
+  |
+1 | app
+  | ^^^

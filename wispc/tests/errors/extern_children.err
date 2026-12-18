@@ -1,0 +1,5 @@
+error: `W` is an extern widget and cannot have children
+ --> tests/errors/extern_children.wsp:5:4
+  |
+5 |   @W v: 1
+  |    ^

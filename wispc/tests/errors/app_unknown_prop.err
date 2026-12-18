@@ -1,0 +1,6 @@
+error: the `app` block has no property `title`
+ --> tests/errors/app_unknown_prop.wsp:3:3
+  |
+3 |   title: "x"
+  |   ^^^^^
+note: use name, short_name, color, background, icons or files

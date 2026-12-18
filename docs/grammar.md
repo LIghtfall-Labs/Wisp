@@ -58,9 +58,13 @@ statement ends with its own `NEWLINE`.
 ## 3. Grammar (EBNF)
 
 ```
-File       ← NEWLINE* Import* Theme* TopItem* Styles? EOF
+File       ← NEWLINE* Import* Extern* (Theme | App)* TopItem* Styles? EOF
                // exactly one Widget among TopItems (checked by the resolver)
 Import     ← 'import' STRING ('as' IDENT)? NEWLINE
+Extern     ← 'extern' STRING NEWLINE INDENT (ExternFn | ExternWidget)+ DEDENT
+ExternFn   ← 'fn' IDENT '(' Params? ')' ('->' Type)? NEWLINE
+ExternWidget ← 'widget' IDENT ('(' Params? ')')? NEWLINE
+App        ← 'app' NEWLINE INDENT (IDENT ':' Expr NEWLINE)+ DEDENT   // at most one
 Theme      ← 'theme' IDENT? NEWLINE INDENT (IDENT ':' Expr NEWLINE)+ DEDENT
 TopItem    ← Widget | FnDecl | ClassDecl | ('const' | 'let') VarRest NEWLINE
            | 'print' Expr NEWLINE
@@ -77,6 +81,7 @@ Arg        ← (IDENT ':')? Expr
 Show       ← ('show' | 'hide') Expr Block(ViewItem) ('else' Block(ViewItem))?
 ViewFor    ← 'for' IDENT 'in' Expr (',' 'key' ':' Expr)? Block(ViewItem)
 Handler    ← ('click' | 'hover' | 'change' | 'submit') IDENT? Block(Stmt)
+           | 'key' STRING Block(Stmt)
 Block(X)   ← NEWLINE INDENT X+ DEDENT
 
 Stmt       ← VarDecl NEWLINE | FnDecl | If | While | For
@@ -147,7 +152,7 @@ Following the spec grammar, unary binds tighter than `**`: `-2 ** 2` is
   scope is an error. Shadowing an outer name is allowed.
 - **Class scope:** inside methods, fields, getters and methods (including
   inherited ones) can be used without `this.`.
-- **Builtins:** named colors, `int`, `float`, `use_theme`. Alignment names such
+- **Builtins:** named colors, `int`, `float`, `use_theme`, `after`, `cancel`. Alignment names such
   as `center` resolve only where the expected type is an alignment enum.
 
 ## 6. Resolved ambiguities
@@ -171,9 +176,13 @@ Following the spec grammar, unary binds tighter than `**`: `-2 ** 2` is
    If an assignment operator follows, the expression must be a name, member or
    index.
 8. **`children` and `key`** are not keywords. `@children` is a special invoke
-   target, and `key` is recognised only after `,` in a view `for`.
+   target. `key` is recognised after `,` in a view `for`, and as an event clause
+   when it starts a view line and a string follows (`key "ctrl+s"`).
 9. **`if` in a view.** `if` cannot contain `@` invocations. In a widget body the
    parser rejects `if` and asks for `show`.
+10. **`extern` and `app`** are not keywords, so existing names keep working. At
+   the start of a top-level line, `extern` followed by a string opens an extern
+   block, and `app` alone on its line opens the app block.
 
 ## 7. Implementation limits
 

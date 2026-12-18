@@ -1,0 +1,5 @@
+error: extern parameters cannot have default values
+ --> tests/errors/extern_default.wsp:2:8
+  |
+2 |   fn f(x: int = 1)
+  |        ^

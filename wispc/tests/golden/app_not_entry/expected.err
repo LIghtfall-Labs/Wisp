@@ -1,0 +1,5 @@
+error: the `app` block belongs in the entry file
+ --> tests/golden/app_not_entry/lib.wsp:1:1
+  |
+1 | app
+  | ^^^

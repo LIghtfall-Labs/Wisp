@@ -1,0 +1,5 @@
+error: an extern path must be a relative `.js` file, like "./host/fs.js"
+ --> tests/errors/extern_path.wsp:1:1
+  |
+1 | extern "host.js"
+  | ^^^^^^^^^^^^^^^^

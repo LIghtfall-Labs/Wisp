@@ -1,0 +1,15 @@
+extern "./host/editor.js"
+  fn read_file(path: string, done: fn(string) -> void)
+  widget CodeEditor(value: string, changed: fn(string) -> void)
+
+widget App
+  var text: string = ""
+
+  @column
+    @button "load"
+      click
+        read_file("a.wsp", (s: string) => set_text(s))
+    @CodeEditor value: text, changed: (s: string) => set_text(s), padding: 8
+
+  fn set_text(s: string)
+    text = s

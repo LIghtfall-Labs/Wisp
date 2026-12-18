@@ -1,0 +1,15 @@
+<div class="w-col c0">
+<textarea>
+</textarea>
+<span>saved: second</span>
+<span>status: rebuilt second, keys: 1</span>
+<div class="w-scroll c1">
+<span>a</span>
+<span>b</span>
+</div>
+<iframe class="w-frame" sandbox="allow-scripts" srcdoc="&lt;b&gt;second&lt;/b&gt;">
+</iframe>
+</div>
+<pre id="log">after plain s: saved: nothing
+sandbox: allow-scripts, srcdoc: <b>second</b>
+scroll overflow: auto</pre>

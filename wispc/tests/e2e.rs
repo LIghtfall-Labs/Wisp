@@ -69,6 +69,8 @@ fn browser_behaviour() {
         let url = format!("file:///{}", file.to_string_lossy().replace('\\', "/").trim_start_matches('/'));
         let out = Command::new(&browser)
             .args(["--headless", "--disable-gpu", "--no-first-run", "--no-default-browser-check"])
+            // lets `after` timers fire before the DOM is captured
+            .arg("--virtual-time-budget=2000")
             .arg(format!("--user-data-dir={}", work.join("profile").display()))
             .args(["--dump-dom", &url])
             .output()

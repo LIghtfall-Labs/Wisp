@@ -1,0 +1,6 @@
+error: an extern `fn` has no body
+ --> tests/errors/extern_body.wsp:2:3
+  |
+2 |   fn f()
+  |   ^^
+note: its body is the JavaScript function of the same name

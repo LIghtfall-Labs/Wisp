@@ -6,7 +6,7 @@ use std::fmt;
 
 use crate::ast::*;
 use crate::diag::{err, Diag, Span};
-use crate::elements::{element, enum_values, prop_type, Element, NAMED_COLORS, PT};
+use crate::elements::{element, enum_values, key_combo, prop_type, Element, NAMED_COLORS, PT};
 use crate::module::Program;
 use crate::resolve::FileIds;
 
@@ -29,6 +29,8 @@ pub enum Ty {
     Enum(&'static str),
     /// A widget declaration used as a value (file index).
     WidgetDef(usize),
+    /// A widget from an `extern` block: file, block, index in the block.
+    ExternWidget(usize, usize, usize),
     /// A class declaration used as a value.
     ClassDef(usize, String),
     /// Already reported; suppresses follow-on errors.
@@ -48,7 +50,7 @@ impl fmt::Display for Ty {
             Ty::List(t) => write!(f, "list<{t}>"),
             Ty::Map(k, v) => write!(f, "map<{k},{v}>"),
             Ty::Opt(t) => write!(f, "{t}?"),
-            Ty::Widget | Ty::WidgetDef(_) => write!(f, "widget"),
+            Ty::Widget | Ty::WidgetDef(_) | Ty::ExternWidget(..) => write!(f, "widget"),
             Ty::Fn(ps, r, _) => {
                 let ps: Vec<String> = ps.iter().map(|p| p.to_string()).collect();
                 write!(f, "fn({}) -> {r}", ps.join(", "))
@@ -534,7 +536,7 @@ impl<'a> Ck<'a> {
         for c in NAMED_COLORS {
             builtins.insert(c.to_string(), Sym { ty: Ty::Color, res: Res::NamedColor, mutable: false });
         }
-        for b in ["int", "float", "use_theme"] {
+        for b in ["int", "float", "use_theme", "after", "cancel"] {
             builtins.insert(b.to_string(), Sym { ty: Ty::Err, res: Res::Builtin, mutable: false });
         }
         self.scopes = vec![builtins, HashMap::new()];
@@ -547,6 +549,10 @@ impl<'a> Ck<'a> {
         }
         if let Some(w) = file.widgets.first() {
             self.declare(&w.name, Sym { ty: Ty::WidgetDef(f), res: Res::Global(f, w.name.clone()), mutable: false }, w.span);
+        }
+        self.externs(f);
+        if let Some(app) = &file.app {
+            self.app_block(f, app);
         }
         for item in &file.items {
             match item {
@@ -588,6 +594,69 @@ impl<'a> Ck<'a> {
         }
         if let Some(st) = &file.styles {
             self.styles(st);
+        }
+    }
+
+    fn externs(&mut self, f: usize) {
+        let prog = self.prog;
+        for (xi, x) in prog.files[f].externs.iter().enumerate() {
+            if !x.path.ends_with(".js") || !(x.path.starts_with("./") || x.path.starts_with("../")) {
+                self.error(err(x.span, "an extern path must be a relative `.js` file, like \"./host/fs.js\""));
+            } else if crate::module::extern_rel(prog, f, &x.path).is_none() {
+                self.error(err(x.span, "an extern file must be inside the app's folder").note("it is copied next to the built page"));
+            }
+            let params = x.fns.iter().flat_map(|d| &d.params).chain(x.widgets.iter().flat_map(|w| &w.params));
+            for p in params.filter(|p| p.default.is_some()) {
+                self.error(err(p.span, "extern parameters cannot have default values"));
+            }
+            for d in &x.fns {
+                let t = self.fn_ty(d);
+                self.declare(&d.name, Sym { ty: t, res: Res::Global(f, d.name.clone()), mutable: false }, d.span);
+            }
+            for (wi, w) in x.widgets.iter().enumerate() {
+                for p in &w.params {
+                    self.ty_of(&p.ty);
+                }
+                self.declare(&w.name, Sym { ty: Ty::ExternWidget(f, xi, wi), res: Res::Global(f, w.name.clone()), mutable: false }, w.span);
+            }
+        }
+    }
+
+    /// `app` holds facts for the manifest, so every value must be written out.
+    fn app_block(&mut self, f: usize, app: &App) {
+        if f != self.prog.entry {
+            self.error(err(app.span, "the `app` block belongs in the entry file"));
+        }
+        let mut seen: Vec<&str> = vec![];
+        for p in &app.props {
+            let want = match p.name.as_str() {
+                "name" | "short_name" => Ty::Str,
+                "color" | "background" => Ty::Color,
+                "icons" | "files" => Ty::List(Box::new(Ty::Str)),
+                n => {
+                    self.error(err(p.span, format!("the `app` block has no property `{n}`")).note("use name, short_name, color, background, icons or files"));
+                    continue;
+                }
+            };
+            if seen.contains(&p.name.as_str()) {
+                self.error(err(p.span, format!("`{}` is given twice", p.name)));
+            }
+            seen.push(&p.name);
+            let got = self.expr(&p.value, Some(&want));
+            self.expect_fits(&got, &want, p.value.span);
+            let plain = |e: &Expr| matches!(&e.kind, ExprKind::Str(s) if s.iter().all(|x| matches!(x, StrSeg::Lit(_))));
+            let literal = match &p.value.kind {
+                ExprKind::List(xs) => xs.iter().all(plain),
+                ExprKind::Color(_) => true,
+                ExprKind::Name(n) => NAMED_COLORS.contains(&n.as_str()),
+                _ => plain(&p.value),
+            };
+            if !literal {
+                self.error(err(p.value.span, "`app` values must be written out, not computed"));
+            }
+        }
+        if !seen.contains(&"name") {
+            self.error(err(app.span, "the `app` block needs a `name`"));
         }
     }
 
@@ -885,6 +954,18 @@ impl<'a> Ck<'a> {
         self.info.res.insert(inv.id, sym.res.clone());
         match sym.ty {
             Ty::WidgetDef(k) => self.user_args(inv, k, parent),
+            Ty::ExternWidget(f, xi, wi) => {
+                let w = &self.prog.files[f].externs[xi].widgets[wi];
+                let sig = WSig {
+                    name: w.name.clone(),
+                    params: w.params.iter().map(|p| (p.name.clone(), self.ty_of_in(f, &p.ty), false)).collect(),
+                    statics: HashMap::new(),
+                };
+                self.sig_args(inv, &sig, parent);
+                if !rest.is_empty() {
+                    self.error(err(inv.target_span, format!("`{name}` is an extern widget and cannot have children")));
+                }
+            }
             Ty::Widget => {
                 for a in &inv.args {
                     match &a.name {
@@ -926,6 +1007,9 @@ impl<'a> Ck<'a> {
                         self.error(err(*s, format!("`{n}` is given twice")));
                     }
                     seen.push(n);
+                    if (el.name, n.as_str()) == ("frame", "sandbox") && !matches!(a.value.kind, ExprKind::Bool(_)) {
+                        self.error(err(a.value.span, "`sandbox` must be `true` or `false`, not an expression"));
+                    }
                     match prop_type(Some(el), n) {
                         Some(pt) => self.prop(n, *s, pt, &a.value, parent),
                         None => self.error(err(*s, format!("`{}` has no property `{n}`", el.name))),
@@ -940,6 +1024,18 @@ impl<'a> Ck<'a> {
 
     fn user_args(&mut self, inv: &Invoke, k: usize, parent: Option<&str>) {
         let Some(sig) = self.widgets[k].clone() else { return };
+        self.sig_args(inv, &sig, parent);
+    }
+
+    /// Types `ty` as if written in file `f` (class names resolve there).
+    fn ty_of_in(&mut self, f: usize, ty: &TypeExpr) -> Ty {
+        let saved = std::mem::replace(&mut self.file, f);
+        let t = self.ty_of(ty);
+        self.file = saved;
+        t
+    }
+
+    fn sig_args(&mut self, inv: &Invoke, sig: &WSig, parent: Option<&str>) {
         let mut given: Vec<String> = vec![];
         let mut positional = 0;
         for a in &inv.args {
@@ -1040,9 +1136,17 @@ impl<'a> Ck<'a> {
     }
 
     fn handler(&mut self, h: &View, el: Option<&str>) {
-        let View::Handler { event, param, body, span } = h else { return };
-        if matches!(*event, "change" | "submit") && el != Some("input") {
-            self.error(err(*span, format!("`{event}` only works on `input`")));
+        let View::Handler { event, param, combo, body, span } = h else { return };
+        if *event == "submit" && el != Some("input") {
+            self.error(err(*span, "`submit` only works on `input`"));
+        }
+        if *event == "change" && !matches!(el, Some("input" | "textarea")) {
+            self.error(err(*span, "`change` only works on `input` and `textarea`"));
+        }
+        if let Some((c, cs)) = combo {
+            if let Err(m) = key_combo(c) {
+                self.error(err(*cs, m));
+            }
         }
         self.push();
         if let Some((p, ps)) = param {
@@ -1655,6 +1759,9 @@ impl<'a> Ck<'a> {
     }
 
     fn builtin_call(&mut self, n: &str, args: &[Expr], span: Span) -> Ty {
+        if n == "after" {
+            return self.after_call(args, span);
+        }
         if args.len() != 1 {
             self.error(err(span, format!("`{n}` takes 1 argument")));
             for a in args {
@@ -1664,6 +1771,10 @@ impl<'a> Ck<'a> {
         }
         let t = self.expr(&args[0], None);
         match n {
+            "cancel" => {
+                self.expect_fits(&t, &Ty::Int, args[0].span);
+                Ty::Void
+            }
             "use_theme" => {
                 self.expect_fits(&t, &Ty::Str, args[0].span);
                 if let ExprKind::Str(segs) = &args[0].kind {
@@ -1687,6 +1798,24 @@ impl<'a> Ck<'a> {
                 }
             }
         }
+    }
+
+    /// `after(ms, f)` runs `f` once, `ms` milliseconds from now, and returns an id for `cancel`.
+    fn after_call(&mut self, args: &[Expr], span: Span) -> Ty {
+        if args.len() != 2 {
+            self.error(err(span, "`after` takes 2 arguments: a delay in milliseconds and a function"));
+            for a in args {
+                self.expr(a, None);
+            }
+            return Ty::Int;
+        }
+        let ms = self.expr(&args[0], Some(&Ty::Int));
+        self.expect_fits(&ms, &Ty::Int, args[0].span);
+        let f = self.expr(&args[1], None);
+        if !matches!(&f, Ty::Fn(_, _, 0) | Ty::Err) {
+            self.error(err(args[1].span, format!("expected a function that takes no arguments, found `{f}`")).note("for example `after(300, () => save())`"));
+        }
+        Ty::Int
     }
 
     fn method_call(&mut self, ot: &Ty, m: &str, args: &[Expr], span: Span) -> Ty {

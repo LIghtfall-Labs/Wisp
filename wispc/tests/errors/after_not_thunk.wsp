@@ -1,0 +1,4 @@
+widget A
+  @button "b"
+    click
+      after(10, (x: int) => x)

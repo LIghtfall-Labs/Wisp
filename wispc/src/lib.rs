@@ -38,6 +38,7 @@ pub fn compile(prog: Program) -> Result<String, (SourceMap, Vec<Diag>)> {
     Ok(codegen::generate(&checked))
 }
 pub mod fmt;
+pub mod pwa;
 pub mod serve;
 
 /// Loads, checks and compiles `entry`; errors come back rendered with source excerpts.
