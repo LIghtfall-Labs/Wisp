@@ -1,0 +1,6 @@
+extern "./host.js"
+  widget W(v: int)
+
+widget A
+  @W v: 1
+    @text "child"

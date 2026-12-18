@@ -8,6 +8,9 @@ pub type Id = u32;
 #[derive(Debug, Clone)]
 pub struct File {
     pub imports: Vec<Import>,
+    pub externs: Vec<Extern>,
+    /// The `app` block (name, icons, ...) used by `wisp build --pwa`.
+    pub app: Option<App>,
     pub themes: Vec<Theme>,
     pub widgets: Vec<Widget>,
     /// Helpers attached to the widget, in source order.
@@ -19,6 +22,29 @@ pub struct File {
 pub struct Import {
     pub path: String,
     pub alias: Option<String>,
+    pub span: Span,
+}
+
+/// `extern "./host/x.js"`: functions and widgets written in JavaScript.
+#[derive(Debug, Clone)]
+pub struct Extern {
+    pub path: String,
+    /// Bodies are empty.
+    pub fns: Vec<FnDecl>,
+    pub widgets: Vec<ExternWidget>,
+    pub span: Span,
+}
+
+#[derive(Debug, Clone)]
+pub struct ExternWidget {
+    pub name: String,
+    pub params: Vec<Param>,
+    pub span: Span,
+}
+
+#[derive(Debug, Clone)]
+pub struct App {
+    pub props: Vec<Prop>,
     pub span: Span,
 }
 
@@ -129,7 +155,8 @@ pub enum View {
     Invoke(Invoke),
     Show { negate: bool, cond: Expr, then: Vec<View>, els: Vec<View>, span: Span },
     For { var: String, iter: Expr, key: Option<Expr>, body: Vec<View>, span: Span },
-    Handler { event: &'static str, param: Option<(String, Span)>, body: Vec<Stmt>, span: Span },
+    /// `combo` is the key combination of a `key "ctrl+s"` clause, normalised by the checker.
+    Handler { event: &'static str, param: Option<(String, Span)>, combo: Option<(String, Span)>, body: Vec<Stmt>, span: Span },
 }
 
 #[derive(Debug, Clone)]

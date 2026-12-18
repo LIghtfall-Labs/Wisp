@@ -1,0 +1,8 @@
+app
+  name: "Dusk & Wisp"
+  short_name: "Dusk"
+  color: #1c1c24
+  icons: ["icon.svg"]
+
+widget App
+  @text "static page"

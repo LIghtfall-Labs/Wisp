@@ -2,7 +2,7 @@
 
 A lightweight, statically typed language for building web GUI applications. Wisp source compiles to HTML, CSS and a tiny JavaScript runtime. The compiler is written in Rust.
 
-Status: draft v0.4. Section 19 lists which points were decided and which are interpretations to confirm.
+Status: draft v0.5. Section 19 lists which points were decided and which are interpretations to confirm. v0.5 adds `textarea`, `frame` and `scroll`, the `key` event, timers, JavaScript interop (section 20) and installable apps (section 21).
 
 ## 1. Mission
 
@@ -115,8 +115,8 @@ list<T>   map<K,V>   T?   widget   fn(A, B) -> R
 
 **One file is one module, and one module defines exactly one widget.** A file contains, in this order:
 
-1. `import` lines.
-2. Optional `theme` blocks. In the entry file they are the app's global theme. In any other file they are that widget's local theme (section 12).
+1. `import` lines, then optional `extern` blocks (section 20).
+2. Optional `theme` blocks and, in the entry file, an optional `app` block (section 21). In the entry file they are the app's global theme. In any other file they are that widget's local theme (section 12).
 3. The widget declaration, plus its attached helpers: `fn`, `class`, `const` and `let` declarations, and top-level `print` statements that run once when the page loads.
 4. At most one `styles` block, which must be last in the file.
 
@@ -261,7 +261,7 @@ Known tradeoff: `Proxy` is required in the browser, and it adds a few hundred by
 
 ## 9. Events and input binding
 
-Four events in V1. An event clause is a line inside a widget invocation's block:
+Five events. An event clause is a line inside a widget invocation's block:
 
 ```
 @button "++"
@@ -275,8 +275,31 @@ Four events in V1. An event clause is a line inside a widget invocation's block:
 | `hover` | pointer enters or leaves | optional `bool` (`true` on enter) |
 | `change` | `input` value changes | the new `string` |
 | `submit` | `input` receives Enter | none |
+| `key "ctrl+s"` | a key combination is pressed while focus is inside the widget | none |
 
-`click` and `hover` work on every widget. `change` and `submit` work on `input`. An event clause that isn't valid for the element is a compile error.
+`click`, `hover` and `key` work on every widget. `change` works on `input` and `textarea`, and `submit` on `input`. An event clause that isn't valid for the element is a compile error.
+
+**`key`.** The string names one key, optionally after modifiers joined with `+`: `"ctrl+s"`, `"shift+tab"`, `"enter"`, `"escape"` (or `"esc"`), `"alt+arrowup"`, `"ctrl+space"`. Case does not matter. The modifiers are `ctrl`, `alt` and `shift`, and `ctrl` also matches Cmd on macOS. Key names are the browser's `KeyboardEvent.key` in lowercase. A combination matches only with exactly its modifiers, so `"ctrl+s"` does not fire for Ctrl+Shift+S. When it matches, the browser's default action (such as saving the page) is cancelled. The clause listens on the widget, so it fires when the focused element is the widget or inside it. `key` is not a keyword: it is recognised only at the start of a view line followed by a string.
+
+```
+@textarea bind: source
+  key "ctrl+s"
+    save()
+```
+
+### Timers
+
+- `after(ms: int, f: fn() -> T) -> int` runs `f` once, about `ms` milliseconds later, and returns an id.
+- `cancel(id: int)` stops a timer that has not run yet. Cancelling one that already ran does nothing.
+
+Rebuilding 300 ms after typing stops:
+
+```
+@textarea bind: source
+  change v
+    cancel(pending)
+    pending = after(300, () => rebuild())
+```
 
 ### Input binding
 
@@ -310,6 +333,9 @@ Rules for `bind`:
 | `text` | `<span>` | `value: string` | `size: int`, `bold: bool` | no |
 | `button` | `<button>` | `label: string` | none | no |
 | `input` | `<input>` | none | `value: string` or `bind: string`, `placeholder: string` | no |
+| `textarea` | `<textarea>` | none | `value: string` or `bind: string`, `placeholder: string` | no |
+| `frame` | `<iframe>` | none | `html: string`, `sandbox: bool` | no |
+| `scroll` | `<div>` flex, vertical, scrolls | none | `spacing`, `main_align`, `cross_align` | yes |
 | `column` | `<div>` flex, vertical | none | `spacing`, `main_align`, `cross_align` | yes |
 | `row` | `<div>` flex, horizontal | none | `spacing`, `main_align`, `cross_align` | yes |
 | `stack` | `<div>` | none | `alignment` | yes |
@@ -317,6 +343,10 @@ Rules for `bind`:
 | `link` | `<a>` | `label: string` | `href: string` | no |
 
 All elements also accept the base properties in section 7.4.
+
+- **`textarea`** is a multi-line `input`. `bind`, `value` and `change` work as they do on `input` (section 9).
+- **`frame`** shows a whole HTML document, given as a string, in its own frame (`srcdoc`). It is sandboxed by default: scripts in it run, but it cannot reach the page that holds it. `sandbox: false` removes the sandbox. `sandbox` must be written as `true` or `false`.
+- **`scroll`** is a `column` whose content scrolls when it is larger than the box. Give it a `height` (or `flex`) so it has a size to scroll within.
 
 **`stack` and positioning (Flutter-style).** A `stack` layers its children on top of each other, like Flutter's `Stack`.
 - A child with `x`, `y`, `right` or `bottom` is *positioned*: it is placed at that offset in pixels from the stack's edges, and it does not affect the stack's size.
@@ -463,6 +493,11 @@ Show       ← 'show' Expr NEWLINE INDENT ViewItem+ DEDENT ('else' NEWLINE INDEN
 Hide       ← 'hide' Expr NEWLINE INDENT ViewItem+ DEDENT ('else' NEWLINE INDENT ViewItem+ DEDENT)?
 ViewFor    ← 'for' IDENT 'in' Expr (',' 'key' ':' Expr)? NEWLINE INDENT ViewItem+ DEDENT
 Handler    ← ('click'|'hover'|'change'|'submit') IDENT? Block
+           | 'key' STRING Block                      // `key` is not a keyword
+Extern     ← 'extern' STRING NEWLINE INDENT (ExternFn | ExternWidget)+ DEDENT
+ExternFn   ← 'fn' IDENT '(' Params? ')' ('->' Type)? NEWLINE
+ExternWidget ← 'widget' IDENT ('(' Params? ')')? NEWLINE
+App        ← 'app' NEWLINE INDENT (IDENT ':' Expr NEWLINE)+ DEDENT
 
 Stmt       ← VarDecl | FuncDecl | If | While | For | Return | Print | Assign | ExprStmt
 VarDecl    ← ('var'|'let'|'const') IDENT (':' Type)? ('=' Expr)?
@@ -666,7 +701,8 @@ Wisp's size goal depends on three rules working together: static widgets emit no
 - Function declarations keep parentheses.
 - V1 elements: `text`, `button`, `input`, `column`, `row`, `image`, `link`, plus `stack` (added for positioning).
 - Primitives: `int`, `float`, `string`, `bool` and the others in section 5.
-- Events: `click`, `change`, `submit`, `hover`.
+- Events: `click`, `change`, `submit`, `hover`, and `key` (v0.5).
+- v0.5 additions for the DuskWisp IDE: `textarea`, `frame` and `scroll` elements, `after`/`cancel` timers, `extern` JavaScript interop, and the `app` block with `wisp build --pwa`.
 - All lowercase element names.
 - Both named arguments and a `styles` block.
 - Bare numbers mean pixels.
@@ -707,3 +743,47 @@ Wisp's size goal depends on three rules working together: static widgets emit no
 - Whether widgets get inheritance (`extends`) after V1.
 - Whether local themes should be able to add their own tokens.
 - Whether `bind` should support numeric types.
+
+## 20. JavaScript interop (`extern`)
+
+An `extern` block declares functions and widgets written in JavaScript. It comes after the imports:
+
+```
+extern "./host/editor.js"
+  fn read_file(path: string, done: fn(string) -> void)
+  widget CodeEditor(value: string, changed: fn(string) -> void)
+```
+
+- The path is a relative `.js` file inside the app's folder. `wisp build` copies it next to the page, and the page loads it as an ES module, so the page's script becomes `<script type="module">`. A module cannot load from a `file://` page, so serve the app (`wisp run` does).
+- The file must export each declared name.
+- **Functions** are called like any Wisp function, with the declared types. Wisp trusts the declaration: nothing is checked at runtime. Async work uses callbacks, since `fn` types exist. A callback that changes a `var` updates the page as usual.
+- **Widgets** are invoked with `@`, with named or positional arguments in declaration order, and they also take base properties. Wisp gives the widget a `div` and calls `CodeEditor(el, props)` once, where `props` holds the current argument values. Whenever an argument changes, Wisp calls `update(props)` on the object it returned, if there is one. When the widget leaves the page, Wisp calls `destroy()` on that object, if there is one. Extern widgets cannot have children.
+- Extern parameters cannot have default values.
+- `extern` is not a keyword. It is recognised only at the start of a top-level line followed by a string.
+
+## 21. Installable apps (`app` and `wisp build --pwa`)
+
+The entry file may have one `app` block, after the imports and externs and before the widget:
+
+```
+app
+  name: "DuskWisp"
+  short_name: "Dusk"
+  color: #1c1c24
+  background: #1c1c24
+  icons: ["icons/icon-512.png", "icons/icon.svg"]
+  files: ["wispc.wasm"]
+```
+
+| Property | Type | Meaning |
+|---|---|---|
+| `name` | `string` | required. The app's name, also used as the page `<title>` |
+| `short_name` | `string` | name under the icon (default: `name`) |
+| `color` | `color` | the browser's theme color |
+| `background` | `color` | the splash screen background |
+| `icons` | `list<string>` | icon files. PNG sizes are read from the file, and SVG is `any` |
+| `files` | `list<string>` | other files to copy and keep offline |
+
+Every value must be written out as a literal. Paths are relative to the entry file.
+
+`wisp build app.wsp --pwa` writes `index.html`, `manifest.webmanifest`, a service worker `sw.js`, and copies of the icons, the files and the extern `.js` files. The service worker caches all of them, so the app works offline after the first visit. Its cache name is a hash of the output, so a new build replaces the old cache. Without `--pwa`, the `app` block only sets the page title.

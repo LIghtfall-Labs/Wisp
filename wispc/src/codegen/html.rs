@@ -24,7 +24,7 @@ pub(super) struct Ctx<'v> {
 /// Static widgets nested deeper than this are built at runtime instead.
 const MAX_STATIC_DEPTH: u32 = 32;
 
-fn esc(s: &str) -> String {
+pub(super) fn esc(s: &str) -> String {
     s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
 }
 
@@ -149,13 +149,20 @@ impl<'a> Gen<'a> {
                 self.id_of(a, ctx.file, &mut classes);
                 continue;
             }
+            if name == "sandbox" {
+                continue;
+            }
             let v = eval(self.c, &ctx.env, &a.value)?;
             match (el.name, name, &v) {
-                ("text", "value", _) | ("button" | "link", "label", _) => content = esc(&v.display()),
+                ("text" | "textarea", "value", _) | ("button" | "link", "label", _) => content = esc(&v.display()),
+                ("frame", "html", _) => attrs.push(("srcdoc", v.display())),
                 (_, "value" | "placeholder" | "href" | "alt" | "src", _) => attrs.push((name, v.display())),
                 ("image", "width" | "height", Value::Int(_)) => attrs.push((name, v.display())),
                 _ => style.push((name, v)),
             }
+        }
+        if el.name == "frame" && super::js::frame_sandboxed(inv) {
+            attrs.insert(0, ("sandbox", "allow-scripts".into()));
         }
         if let Some(b) = css::base_class(el.name) {
             self.css.base.insert(b);

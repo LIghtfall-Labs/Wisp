@@ -1,0 +1,5 @@
+error: `app` values must be written out, not computed
+ --> tests/errors/app_computed.wsp:2:9
+  |
+2 |   name: "A" + "B"
+  |         ^^^^^^^^^

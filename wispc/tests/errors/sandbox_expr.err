@@ -1,0 +1,5 @@
+error: `sandbox` must be `true` or `false`, not an expression
+ --> tests/errors/sandbox_expr.wsp:3:29
+  |
+3 |   @frame html: "", sandbox: s
+  |                             ^

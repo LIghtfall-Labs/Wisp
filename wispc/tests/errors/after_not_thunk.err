@@ -1,0 +1,6 @@
+error: expected a function that takes no arguments, found `fn(int) -> int`
+ --> tests/errors/after_not_thunk.wsp:4:17
+  |
+4 |       after(10, (x: int) => x)
+  |                 ^^^^^^^^^^^^^
+note: for example `after(300, () => save())`

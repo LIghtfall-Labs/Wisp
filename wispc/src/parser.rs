@@ -157,17 +157,20 @@ impl<'a> P<'a> {
     // ---- top level ----
 
     fn file(&mut self) -> R<File> {
-        let mut f = File { imports: vec![], themes: vec![], widgets: vec![], items: vec![], styles: None };
-        // 0: imports, 1: themes, 2: widget and helpers, 3: after styles
+        let mut f = File { imports: vec![], externs: vec![], app: None, themes: vec![], widgets: vec![], items: vec![], styles: None };
+        // 0: imports and externs, 1: themes and app, 2: widget and helpers, 3: after styles
         let mut stage = 0;
         loop {
-            let kw = match self.peek() {
-                T::Newline => {
+            // `extern` and `app` are not keywords, so they stay usable as names elsewhere.
+            let kw = match (self.peek(), self.peek_n(1)) {
+                (T::Newline, _) => {
                     self.bump();
                     continue;
                 }
-                T::Eof => break,
-                T::Kw(k) => Some(*k),
+                (T::Eof, _) => break,
+                (T::Kw(k), _) => Some(*k),
+                (T::Ident(s), T::Str(_)) if s == "extern" => Some("extern"),
+                (T::Ident(s), T::Newline) if s == "app" => Some("app"),
                 _ => None,
             };
             if stage == 3 {
@@ -179,6 +182,24 @@ impl<'a> P<'a> {
                         return Err(err(self.span(), "imports must come first in the file"));
                     }
                     f.imports.push(self.import()?);
+                }
+                Some("extern") => {
+                    if stage > 0 {
+                        return Err(err(self.span(), "`extern` blocks must come right after the imports"));
+                    }
+                    f.externs.push(self.extern_block()?);
+                }
+                Some("app") => {
+                    if stage > 1 {
+                        return Err(err(self.span(), "the `app` block must come before the widget and its helpers"));
+                    }
+                    if f.app.is_some() {
+                        return Err(err(self.span(), "a file can have only one `app` block"));
+                    }
+                    stage = 1;
+                    let start = self.bump().span;
+                    let props = self.props_block(start)?;
+                    f.app = Some(App { props, span: start });
                 }
                 Some("theme") => {
                     if stage > 1 {
@@ -217,16 +238,22 @@ impl<'a> P<'a> {
         Ok(f)
     }
 
-    fn import(&mut self) -> R<Import> {
-        let start = self.bump().span;
-        let path = match self.peek().clone() {
+    /// A string literal without interpolation, such as a file path.
+    fn plain_string(&mut self, what: &str, example: &str) -> R<(String, Span)> {
+        let s = match self.peek().clone() {
             T::Str(parts) => match parts.as_slice() {
                 [StrPart::Lit(s)] => s.clone(),
-                _ => return Err(err(self.span(), "an import path must be a plain string")),
+                [] => String::new(),
+                _ => return Err(err(self.span(), format!("{what} must be a plain string"))),
             },
-            _ => return Err(self.unexpected("a file path string, like \"./counter.wsp\"")),
+            _ => return Err(self.unexpected(example)),
         };
-        let pspan = self.bump().span;
+        Ok((s, self.bump().span))
+    }
+
+    fn import(&mut self) -> R<Import> {
+        let start = self.bump().span;
+        let (path, pspan) = self.plain_string("an import path", "a file path string, like \"./counter.wsp\"")?;
         let alias = if self.at_kw("as") {
             self.bump();
             Some(self.ident("a name after `as`")?.0)
@@ -235,6 +262,38 @@ impl<'a> P<'a> {
         };
         self.end_line()?;
         Ok(Import { path, alias, span: start.to(pspan) })
+    }
+
+    fn extern_block(&mut self) -> R<Extern> {
+        let start = self.bump().span;
+        let (path, pspan) = self.plain_string("an extern path", "a JavaScript file path, like \"./host/fs.js\"")?;
+        let (mut fns, mut widgets) = (vec![], vec![]);
+        self.block(start, |p| {
+            match p.peek() {
+                T::Kw("fn") => {
+                    let s = p.bump().span;
+                    let (name, nspan) = p.ident("a function name")?;
+                    p.expect_op("(")?;
+                    let params = p.params_until_close()?;
+                    let ret = if p.eat_op("->") { Some(p.ty()?) } else { None };
+                    if matches!(p.peek(), T::Newline) && matches!(p.peek_n(1), T::Indent) {
+                        return Err(err(s, "an extern `fn` has no body").note("its body is the JavaScript function of the same name"));
+                    }
+                    p.end_line()?;
+                    fns.push(FnDecl { name, params, ret, body: vec![], is_static: false, span: s.to(nspan) });
+                }
+                T::Kw("widget") => {
+                    let s = p.bump().span;
+                    let (name, nspan) = p.ident("a widget name")?;
+                    let params = if p.eat_op("(") { p.params_until_close()? } else { vec![] };
+                    p.end_line()?;
+                    widgets.push(ExternWidget { name, params, span: s.to(nspan) });
+                }
+                _ => return Err(p.unexpected("`fn` or `widget`")),
+            }
+            Ok(())
+        })?;
+        Ok(Extern { path, fns, widgets, span: start.to(pspan) })
     }
 
     fn top_item(&mut self, f: &mut File) -> R<()> {
@@ -355,7 +414,13 @@ impl<'a> P<'a> {
                     _ => None,
                 };
                 let body = self.stmt_block(start)?;
-                View::Handler { event, param, body, span: start }
+                View::Handler { event, param, combo: None, body, span: start }
+            }
+            T::Ident(k) if k == "key" && matches!(self.peek_n(1), T::Str(_)) => {
+                let start = self.bump().span;
+                let combo = self.plain_string("a key combination", "a key combination, like \"ctrl+s\"")?;
+                let body = self.stmt_block(start)?;
+                View::Handler { event: "key", param: None, combo: Some(combo), body, span: start }
             }
             T::Kw("if") => {
                 return Err(err(self.span(), "`if` cannot contain @ invocations")
@@ -930,6 +995,54 @@ mod tests {
         assert_eq!(parse_err("fn f(a)\n  return\n"), "expected `:`, found `)`");
         assert_eq!(parse_err("fn f()\n  1 = 2\n"), "cannot assign to this expression");
         assert_eq!(parse_err("var x = 1\n"), "`var` declares reactive state and belongs inside the widget");
+    }
+
+    #[test]
+    fn ide_additions() {
+        let f = parse_src("extern \"./x.js\"
+  fn f(a: int) -> string
+  widget W(v: string)
+
+app
+  name: \"A\"
+
+widget A
+  @button \"b\"
+    key \"ctrl+s\"
+      print 1
+").unwrap();
+        assert_eq!((f.externs[0].fns[0].name.as_str(), f.externs[0].widgets[0].name.as_str()), ("f", "W"));
+        assert_eq!(f.app.as_ref().unwrap().props[0].name, "name");
+        let View::Invoke(b) = &f.widgets[0].view[0] else { panic!() };
+        assert!(matches!(&b.body[0], View::Handler { event: "key", combo: Some((c, _)), .. } if c == "ctrl+s"));
+        // `key`, `app` and `extern` stay usable as names
+        assert!(parse_src("fn f(key: int, app: int, extern: int) -> int
+  return key + app + extern
+").is_ok());
+        assert!(parse_src("widget A
+  for x in xs, key: x
+    @text x
+").is_ok());
+        assert_eq!(parse_err("widget A
+  @text \"a\"
+extern \"./x.js\"
+  fn f()
+"), "`extern` blocks must come right after the imports");
+        assert_eq!(parse_err("app
+  name: \"a\"
+app
+  name: \"b\"
+"), "a file can have only one `app` block");
+        assert_eq!(parse_err("widget A
+  @text \"a\"
+app
+  name: \"b\"
+"), "the `app` block must come before the widget and its helpers");
+        assert_eq!(parse_err("widget A
+  @button \"b\"
+    key \"x$y\"
+      print 1
+"), "a key combination must be a plain string");
     }
 
     #[test]

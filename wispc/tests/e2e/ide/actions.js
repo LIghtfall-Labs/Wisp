@@ -1,0 +1,14 @@
+const ta = document.querySelector("textarea");
+const press = (key, o = {}) => ta.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...o }));
+ta.value = "first";
+ta.dispatchEvent(new Event("input"));
+ta.value = "second";
+ta.dispatchEvent(new Event("input"));
+press("s");
+console.log("after plain s: " + document.querySelectorAll("span")[0].textContent);
+press("S", { ctrlKey: true, shiftKey: true });
+press("s", { metaKey: true });
+press("Tab", { shiftKey: true });
+const f = document.querySelector("iframe");
+console.log("sandbox: " + f.getAttribute("sandbox") + ", srcdoc: " + f.srcdoc);
+console.log("scroll overflow: " + getComputedStyle(document.querySelector(".w-scroll")).overflow);

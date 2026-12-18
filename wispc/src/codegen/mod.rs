@@ -40,6 +40,8 @@ pub struct Gen<'a> {
     holes: Vec<String>,
     uses_proxy: bool,
     uses_each: bool,
+    /// An `extern` import was emitted, so the script must be a module.
+    uses_extern: bool,
     tmp: u32,
     /// Per file: (widget function, helpers).
     chunks: HashMap<usize, (String, String)>,
@@ -62,6 +64,7 @@ pub fn generate(c: &Checked) -> String {
         holes: vec![],
         uses_proxy: false,
         uses_each: false,
+        uses_extern: false,
         tmp: 0,
         chunks: HashMap::new(),
         file: e,
@@ -117,9 +120,11 @@ pub fn generate(c: &Checked) -> String {
 
     let mut page = String::from("<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n");
     page += "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n";
-    page += &format!("<title>{}</title>\n<style>\n{css}</style>\n</head>\n<body>\n{body}\n", root.name);
+    let title = crate::pwa::app_str(&c.prog.files[e], "name").unwrap_or_else(|| root.name.clone());
+    page += &format!("<title>{}</title>\n<style>\n{css}</style>\n</head>\n<body>\n{body}\n", html::esc(&title));
     if !script.is_empty() {
-        page += &format!("<script>\n{script}</script>\n");
+        let kind = if g.uses_extern { " type=\"module\"" } else { "" };
+        page += &format!("<script{kind}>\n{script}</script>\n");
     }
     page += "</body>\n</html>\n";
     page
@@ -270,6 +275,12 @@ impl<'a> Gen<'a> {
                     out += &format!("console.log({e});\n");
                 }
             }
+        }
+        for x in &self.c.prog.files[k].externs {
+            let names: Vec<String> = x.fns.iter().map(|d| &d.name).chain(x.widgets.iter().map(|w| &w.name)).map(|n| format!("{n} as {n}${k}")).collect();
+            let path = crate::module::extern_rel(&self.c.prog, k, &x.path).unwrap_or_default();
+            out += &format!("import {{ {} }} from {};\n", names.join(", "), js::js_str(&format!("./{path}")));
+            self.uses_extern = true;
         }
         self.file = saved;
         out

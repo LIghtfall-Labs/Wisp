@@ -57,7 +57,7 @@ cargo build --release
 
 | Command | What it does |
 |---|---|
-| `wisp build app.wsp [-o dir]` | writes `dir/index.html` (default `dist/`) |
+| `wisp build app.wsp [-o dir] [--pwa]` | writes `dir/index.html` (default `dist/`) and copies `extern` files. `--pwa` adds a manifest and an offline service worker from the `app` block |
 | `wisp run app.wsp [--port n]` | serves the app and the files next to it on localhost; each page load rebuilds |
 | `wisp check app.wsp` | type-checks only |
 | `wisp fmt app.wsp [--check]` | re-indents to 2 spaces per block, trims trailing spaces |
@@ -128,3 +128,7 @@ CSS, JS).
 - **`int("42")` and `float("4.2")`** also convert strings. Invalid text gives `0`.
 - **`wisp run`** rebuilds when the page is requested, rather than watching files.
 - **`wisp fmt`** only fixes indentation and whitespace. It does not reflow code.
+- **`frame` is sandboxed by default** (`sandbox="allow-scripts"`). `sandbox: false` turns it off, and the value must be a literal.
+- **`key` combinations** take only `ctrl`, `alt` and `shift` as modifiers. `ctrl` also matches Cmd.
+- **Extern functions and widgets are trusted.** Their declared types are not checked at runtime.
+- **Pages with `extern` use `<script type="module">`**, so they must be served, not opened from `file://`.

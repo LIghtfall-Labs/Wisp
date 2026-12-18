@@ -1,0 +1,5 @@
+error: `after` takes 2 arguments: a delay in milliseconds and a function
+ --> tests/errors/after_args.wsp:4:7
+  |
+4 |       after(10)
+  |       ^^^^^^^^^

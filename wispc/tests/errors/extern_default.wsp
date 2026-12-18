@@ -1,0 +1,5 @@
+extern "./host.js"
+  fn f(x: int = 1)
+
+widget A
+  @text "a"

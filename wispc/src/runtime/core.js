@@ -29,6 +29,14 @@ const $R = (() => {
   const on = (e, ev, f) => e.addEventListener(ev, x => batch(() => f(x)));
   const hover = (e, f) => { on(e, "mouseenter", () => f(true)); on(e, "mouseleave", () => f(false)) };
   const enter = (e, f) => e.addEventListener("keydown", x => { if (x.key === "Enter") batch(f) });
+  const combo = x => (x.ctrlKey || x.metaKey ? "ctrl+" : "") + (x.altKey ? "alt+" : "") + (x.shiftKey ? "shift+" : "") + (x.key === " " ? "space" : x.key.toLowerCase());
+  const key = (e, k, f) => e.addEventListener("keydown", x => { if (combo(x) === k) { x.preventDefault(); batch(f) } });
+  const after = (ms, f) => setTimeout(() => batch(f), ms);
+  function ext(e, w, props) {
+    let inst = null;
+    effect(() => { const v = {}; for (const k in props) v[k] = props[k](); untrack(() => { if (!inst) inst = w(e, v) || {}; else if (inst.update) inst.update(v) }) });
+    onDispose(() => inst && inst.destroy && inst.destroy());
+  }
   function bind(e, s) { effect(() => { const v = get(s); if (e.value !== v) e.value = v }); on(e, "input", () => set(s, e.value)) }
   function show(p, c, a, b) {
     const s = document.createComment(""), t = document.createComment("");
@@ -55,5 +63,5 @@ const $R = (() => {
   const map = o => Object.assign(Object.create(null), o);
   const num = s => { const n = Number(s); return Number.isFinite(n) ? n : 0 };
   const int = s => Math.trunc(num(s));
-  return { sig, get, set, batch, effect, root, untrack, onDispose, el, txt, prop, css, on, hover, enter, bind, show, at, theme, px, box, map, num, int };
+  return { sig, get, set, batch, effect, root, untrack, onDispose, el, txt, prop, css, on, hover, enter, key, after, ext, bind, show, at, theme, px, box, map, num, int };
 })();

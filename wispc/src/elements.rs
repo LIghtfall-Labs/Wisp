@@ -57,6 +57,15 @@ pub const ELEMENTS: &[Element] = &[
         props: &[("value", PT::Str), ("bind", PT::Bind), ("placeholder", PT::Str)],
         children: false,
     },
+    Element {
+        name: "textarea",
+        tag: "textarea",
+        positional: None,
+        props: &[("value", PT::Str), ("bind", PT::Bind), ("placeholder", PT::Str)],
+        children: false,
+    },
+    Element { name: "frame", tag: "iframe", positional: None, props: &[("html", PT::Str), ("sandbox", PT::Bool)], children: false },
+    Element { name: "scroll", tag: "div", positional: None, props: FLEX, children: true },
     Element { name: "column", tag: "div", positional: None, props: FLEX, children: true },
     Element { name: "row", tag: "div", positional: None, props: FLEX, children: true },
     Element { name: "stack", tag: "div", positional: None, props: &[], children: true },
@@ -96,3 +105,48 @@ pub const NAMED_COLORS: &[&str] = &[
     "violet", "coral", "salmon", "crimson", "tomato", "khaki", "beige", "ivory", "lavender", "turquoise",
     "skyblue", "slategray", "darkgray", "lightgray", "whitesmoke", "transparent",
 ];
+
+/// Normalises a `key` clause combination: `"Shift+Ctrl+S"` -> `"ctrl+shift+s"`.
+/// Modifiers come first in the order ctrl, alt, shift; `ctrl` also matches Cmd on macOS.
+pub fn key_combo(s: &str) -> Result<String, String> {
+    let parts: Vec<String> = s.split('+').map(|p| p.trim().to_lowercase()).collect();
+    let (key, mods) = parts.split_last().unwrap();
+    let key = match key.as_str() {
+        "" => return Err("a key combination needs a key, like \"ctrl+s\"".into()),
+        "esc" => "escape",
+        k if MODIFIERS.contains(&k) => return Err(format!("`{k}` is a modifier; add the key it goes with, like \"{k}+s\"")),
+        k => k,
+    };
+    let mut out = String::new();
+    for m in MODIFIERS {
+        match mods.iter().filter(|x| *x == m).count() {
+            0 => {}
+            1 => out += &format!("{m}+"),
+            _ => return Err(format!("`{m}` is given twice")),
+        }
+    }
+    if let Some(bad) = mods.iter().find(|m| !MODIFIERS.contains(&m.as_str())) {
+        return Err(format!("unknown modifier `{bad}`; use `ctrl`, `alt` or `shift`"));
+    }
+    Ok(out + key)
+}
+
+const MODIFIERS: [&str; 3] = ["ctrl", "alt", "shift"];
+
+#[cfg(test)]
+mod tests {
+    use super::key_combo;
+
+    #[test]
+    fn key_combos() {
+        assert_eq!(key_combo("ctrl+s").unwrap(), "ctrl+s");
+        assert_eq!(key_combo("Shift+Ctrl+S").unwrap(), "ctrl+shift+s");
+        assert_eq!(key_combo("Enter").unwrap(), "enter");
+        assert_eq!(key_combo("esc").unwrap(), "escape");
+        assert_eq!(key_combo("alt+space").unwrap(), "alt+space");
+        assert!(key_combo("ctrl+").is_err());
+        assert!(key_combo("ctrl").is_err());
+        assert!(key_combo("ctrl+ctrl+s").is_err());
+        assert!(key_combo("cmd+s").is_err());
+    }
+}

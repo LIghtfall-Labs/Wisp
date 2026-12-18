@@ -1,4 +1,4 @@
-error: `change` only works on `input`
+error: `change` only works on `input` and `textarea`
  --> tests/errors/change_on_button.wsp:3:5
   |
 3 |     change v

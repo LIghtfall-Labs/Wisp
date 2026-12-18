@@ -1,0 +1,4 @@
+widget A
+  @button "b"
+    key "ctrl+cmd+s"
+      print 1

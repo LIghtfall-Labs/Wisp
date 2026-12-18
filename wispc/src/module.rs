@@ -96,7 +96,7 @@ impl Loader {
             Ok(f) => f,
             Err(d) => {
                 self.diags.push(d);
-                File { imports: vec![], themes: vec![], widgets: vec![], items: vec![], styles: None }
+                File { imports: vec![], externs: vec![], app: None, themes: vec![], widgets: vec![], items: vec![], styles: None }
             }
         };
         let imports = file.imports.clone();
@@ -125,6 +125,16 @@ impl Loader {
         self.order.push(fi);
         Some(fi)
     }
+}
+
+/// Where an `extern` file of file `k` sits, relative to the entry file's folder.
+/// `None` if it is outside that folder (it could not be copied next to the page).
+pub fn extern_rel(prog: &Program, k: usize, path: &str) -> Option<String> {
+    let full = join_display(&prog.src.files[k].0, path);
+    let entry = &prog.src.files[prog.entry].0;
+    let dir = entry.rsplit_once('/').map_or("", |d| d.0);
+    let rel = if dir.is_empty() { full.as_str() } else { full.strip_prefix(dir)?.strip_prefix('/')? };
+    (!rel.split('/').any(|s| s == "..")).then(|| rel.to_string())
 }
 
 /// `a/b/app.wsp` + `../c.wsp` -> `a/c.wsp`, without touching the file system.
