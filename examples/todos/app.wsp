@@ -1,47 +1,87 @@
 // Lists, classes, two-way binding, for loops and functions.
+// The root widget of this program.
 widget Todos
+  // The list of todo items; starts empty.
   var items: list<Todo> = []
+  // Text currently typed in the input box.
   var draft: string = ""
 
+  // A vertical container with 16px padding and 8px spacing.
   @column padding: 16, spacing: 8
+    // A horizontal row holding the input and the add button.
     @row spacing: 8
+      // Text box two-way bound to draft.
       @input bind: draft, placeholder: "new todo"
+        // Event clause: runs when the user presses Enter.
         submit
+          // Add the draft as a new todo.
           add()
+      // Button that adds the draft.
       @button "add"
+        // Event clause: runs on each click.
         click
+          // Add the draft as a new todo.
           add()
+    // Repeat the block below once for each todo t in items.
     for t in items
+      // One row per todo.
       @row spacing: 8
+        // The title, grey once done and black otherwise.
         @text t.title, color: t.done ? gray : black
+        // Button labelled by state: "undo" when done, "done" when not.
         @button t.done ? "undo" : "done"
+          // Event clause: runs on each click.
           click
+            // Flip this todo's done flag.
             t.toggle()
+        // Button that deletes the todo.
         @button "x"
+          // Event clause: runs on each click.
           click
+            // Find the todo's position and remove it from the list.
             items.remove_at(items.index_of(t))
+    // Hide the child while there is at least one item.
     hide items.length > 0
+      // Empty-state message.
       @text "nothing to do"
+    // Count of unfinished todos, computed by left().
     @text "${left()} left"
 
+  // Function that turns the draft into a new todo.
   fn add()
+    // Ignore drafts that are empty or only whitespace.
     if draft.trim() != ""
+      // Append a new Todo built from the trimmed draft.
       items.push(Todo(draft.trim()))
+      // Clear the input box.
       draft = ""
 
+  // Function returning how many todos are not done.
   fn left() -> int
+    // Local counter, starting at zero.
     let n = 0
+    // Visit every todo.
     for t in items
+      // Only count unfinished ones.
       if not t.done
+        // Add one to the tally.
         n += 1
+    // Hand the tally back to the caller.
     return n
 
+// A single todo item.
 class Todo
+  // What needs doing.
   var title: string
+  // Completion flag; new todos start not done.
   var done: bool = false
 
+  // Constructor taking the title.
   construct(title: string)
+    // this.title is the field; plain title is the parameter.
     this.title = title
 
+  // Method that flips the done flag.
   fn toggle()
+    // Swap done between true and false.
     done = not done

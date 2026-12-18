@@ -1,26 +1,47 @@
+// Pull in the Counter widget (and its theme/styles) from the sibling file.
 import "./counter.wsp"
 
+// The default theme: named tokens other code reads as theme.<name>.
 theme
+  // Main brand colour.
   primary: #4f46e5
+  // Background colour for surfaces such as cards.
   surface: #f4f4f8
+  // Default text colour.
   text: #111111
+  // Spacing unit in pixels.
   gap: 8
 
+// A theme variant named "dark"; it overrides only the tokens listed here.
 theme dark
+  // Dark surface background.
   surface: #1c1c24
+  // Light text for contrast on the dark surface.
   text: #f2f2f2
 
+// The root widget of this program.
 widget App
+  // Reactive state: the typed name, starting empty. Changing it updates the DOM.
   var name: string = ""
 
+  // A vertical stack with 24px padding and horizontally centred children.
   @column padding: 24, cross_align: center
+    // A heading; id lets the styles block below target it.
     @text "Wisp demo", size: 28, id: title
+    // A text box whose value is two-way bound to the name variable.
     @input bind: name, placeholder: "your name"
+    // Render the child only while name is not empty.
     show name != ""
+      // $name interpolates the variable; the text updates as the user types.
       @text "hello, $name"
+    // Use the Counter widget with its default start value (0).
     @Counter
+    // Use Counter again, passing 10 as its start parameter.
     @Counter start: 10
 
+// Style rules attached to widgets by id.
 styles
+  // Rules for the element with id: title.
   title
+    // Colour the heading with the theme's primary token.
     color: theme.primary

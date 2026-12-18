@@ -1,20 +1,37 @@
 // Conditional views, maps, children slots, a stack and a user widget.
+// Import the Panel widget from the sibling file.
 import "./panel.wsp"
 
+// The root widget of this program.
 widget Layout
+  // A map from player name to score, starting with one entry, ann: 3.
   var scores: map<string, int> = {ann: 3}
+  // Counter used to name and score each new player.
   var n: int = 0
 
+  // A vertical container with 16px padding and 8px between children.
   @column padding: 16, spacing: 8
+    // Use the Panel widget, passing its title; the indented lines become its children.
     @Panel title: "scores"
+      // Live count of map entries.
       @text "players: ${scores.length}"
+      // Button that adds a player.
       @button "add player"
+        // Event clause: runs on each click.
         click
+          // Bump the counter so each new key is unique.
           n += 1
+          // Insert a key such as "p1" with a score of n * 10 ("p$n" interpolates n).
           scores["p$n"] = n * 10
+    // Show this child only when there are more than two players.
     show scores.length > 2
+      // Orange message for a full table.
       @text "a crowd!", color: orange
+    // Otherwise show the fallback.
     else
+      // Message shown until a third player joins.
       @text "needs more players"
+    // A stack layers children; here it is a fixed 120x40 box.
     @stack width: 120, height: 40
+      // A child positioned absolutely at x 20, y 10 inside the stack.
       @text "absolute", x: 20, y: 10

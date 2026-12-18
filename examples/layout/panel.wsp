@@ -1,9 +1,17 @@
+// A reusable container widget; title is a required string parameter.
 widget Panel(title: string)
+  // Whether the panel's contents are visible; starts open.
   var open: bool = true
 
+  // An orange vertical box with 8px of padding.
   @column bg: orange, padding: 8
+    // The label is chosen by a ternary: "close <title>" when open, else "open <title>".
     @button open ? "close $title" : "open $title"
+      // Event clause: runs on each click.
       click
+        // Flip the open flag (true becomes false and back).
         open = not open
+    // Render the contents only while open is true.
     show open
+      // Slot where the caller's indented children are inserted.
       @children

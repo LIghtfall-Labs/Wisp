@@ -1,31 +1,59 @@
+// A theme block in an imported file; it overrides primary for this program.
 theme
+  // Green primary colour used by the increment button.
   primary: #16a34a
 
+// A reusable widget; start is a parameter (int) defaulting to 0.
 widget Counter(start: int = 0)
+  // Reactive counter, initialised from the start parameter.
   var n: int = start
+  // Every value n had when the button was pressed; starts as an empty list of ints.
   var history: list<int> = []
 
+  // A vertical container spaced by the theme gap token; id lets styles target it.
   @column spacing: theme.gap, id: box
+    // Shows the current count; $n interpolates the variable and stays live.
     @text "count: $n", id: label
+    // A button labelled "++"; id lets styles target it.
     @button "++", id: inc
+      // Event clause: the block below runs on each click.
       click
+        // Record the current value in the history list.
         history.push(n)
+        // Add one to the counter.
         n += 1
+    // Show this child only once n is greater than 9.
     show n > 9
+      // Orange text shown at double digits.
       @text "double digits", color: orange
+    // Otherwise (n is 9 or less) show this instead.
     else
+      // Encouragement shown while n is still a single digit.
       @text "keep going"
+    // ${...} interpolates a whole expression: here the history list's length.
     @text "presses: ${history.length}"
 
+// Style rules attached to widgets by id.
 styles
+  // Rules for the container with id: box.
   box
+    // Background from the theme's surface token.
     bg: theme.surface
+    // 16px of inner space on every side.
     padding: 16
+    // Rounded corners sized by the theme gap.
     radius: theme.gap
+  // Rules for the count text with id: label.
   label
+    // Font size 20.
     size: 20
+    // Text colour from the theme.
     color: theme.text
+  // Rules for the button with id: inc.
   inc
+    // Button background uses this file's green primary.
     bg: theme.primary
+    // White label text.
     color: white
+    // Slightly rounded corners.
     radius: 4

@@ -1,102 +1,192 @@
 // A visual showcase: three themes, cards, avatars, progress bars, overlapping shapes.
+// The default (light) theme: every token below is read as theme.<name>.
 theme
+  // Page background (pale lavender).
   bg: #f5f3ff
+  // Card background (white).
   card: #ffffff
+  // Main text colour (deep indigo).
   text: #1e1b4b
+  // Secondary, de-emphasised text colour.
   muted: #6b7280
+  // Primary accent (violet).
   accent: #7c3aed
+  // Secondary accent (pink).
   accent2: #ec4899
+  // Soft tint used for tracks and backgrounds.
   soft: #ede9fe
+  // Spacing unit in pixels.
   gap: 16
 
+// A variant named "dark", activated with use_theme("dark"); same token names, new values.
 theme dark
+  // Near-black purple page background.
   bg: #0f0d1a
+  // Dark card background.
   card: #1b1830
+  // Near-white text.
   text: #f5f3ff
+  // Light grey secondary text.
   muted: #9ca3af
+  // Lighter violet that reads well on dark.
   accent: #a78bfa
+  // Lighter pink accent.
   accent2: #f472b6
+  // Dark soft tint.
   soft: #2a2548
 
+// A variant named "sunset", activated with use_theme("sunset").
 theme sunset
+  // Warm cream page background.
   bg: #fff7ed
+  // White card background.
   card: #ffffff
+  // Dark brown text.
   text: #431407
+  // Rust-coloured secondary text.
   muted: #9a3412
+  // Orange accent.
   accent: #ea580c
+  // Rose accent.
   accent2: #e11d48
+  // Pale peach tint.
   soft: #ffedd5
 
+// The root widget of this program.
 widget Showcase
+  // Launch progress from 0 to 100; starts at 40.
   var progress: int = 40
+  // Whether the Like button is toggled on; starts off.
   var liked: bool = false
 
+  // Page container: 32px padding, 24px between sections, themed background and text colour.
   @column padding: 32, spacing: 24, bg: theme.bg, color: theme.text
     // header
+    // Header row: title on the left, theme buttons on the right, vertically centred.
     @row main_align: space_between, cross_align: center
+      // Stack the title above the subtitle with 4px between.
       @column spacing: 4
+        // Big bold page title.
         @text "Wisp Studio", size: 34, bold: true
+        // Subtitle in the muted colour.
         @text "A tiny language, a tidy interface", color: theme.muted
+      // Row of theme buttons with 8px between.
       @row spacing: 8
+        // Button that selects the light theme.
         @button "Light"
+          // Event clause: runs on each click.
           click
+            // Switch to the default theme (named "base").
             use_theme("base")
+        // Button that selects the dark theme.
         @button "Dark"
+          // Event clause: runs on each click.
           click
+            // Switch to the dark theme.
             use_theme("dark")
+        // Button that selects the sunset theme.
         @button "Sunset"
+          // Event clause: runs on each click.
           click
+            // Switch to the sunset theme.
             use_theme("sunset")
 
     // stat cards
+    // Row holding three equally sized stat cards, 16px apart.
     @row spacing: 16
+      // Card 1: flex 1 shares the row equally; accent background with rounded corners.
       @column flex: 1, padding: 20, spacing: 6, bg: theme.accent, radius: 20
+        // Label in white, slightly transparent.
         @text "Revenue", color: #ffffff, opacity: 0.8
+        // Big bold value (a literal "$" followed by a digit is not an interpolation).
         @text "$48.2k", size: 32, bold: true, color: #ffffff
+        // Trend note in white, slightly transparent.
         @text "+12% this week", color: #ffffff, opacity: 0.8
+      // Card 2: same layout with the pink accent background.
       @column flex: 1, padding: 20, spacing: 6, bg: theme.accent2, radius: 20
+        // Label in white, slightly transparent.
         @text "Users", color: #ffffff, opacity: 0.8
+        // Big bold value.
         @text "9,310", size: 32, bold: true, color: #ffffff
+        // Trend note in white, slightly transparent.
         @text "+340 today", color: #ffffff, opacity: 0.8
+      // Card 3: a plain card background, so text uses theme colours instead of white.
       @column flex: 1, padding: 20, spacing: 6, bg: theme.card, radius: 20
+        // Label in the muted colour.
         @text "Uptime", color: theme.muted
+        // Big bold value in the default text colour.
         @text "99.98%", size: 32, bold: true
+        // Status note in the muted colour.
         @text "all systems normal", color: theme.muted
 
     // profile + progress
+    // Row holding the team card (left) and the progress card (right).
     @row spacing: 16
+      // Team card: flex 1 gives it one share of the row's free space.
       @column flex: 1, padding: 24, spacing: 16, bg: theme.card, radius: 20
+        // Card heading.
         @text "Team", size: 20, bold: true
+        // A stack layers children, so the avatars below can overlap.
         @stack width: 150, height: 48
+          // Avatar A: a 48px circle (radius is half the size) placed at x 0, letter centred.
           @row width: 48, height: 48, radius: 24, bg: theme.accent, alignment: center, x: 0, y: 0
+            // The avatar's letter in bold white.
             @text "A", color: #ffffff, bold: true
+          // Avatar B: shifted 32px right so it overlaps A by 16px; later children draw on top.
           @row width: 48, height: 48, radius: 24, bg: theme.accent2, alignment: center, x: 32, y: 0
+            // The avatar's letter in bold white.
             @text "B", color: #ffffff, bold: true
+          // Avatar C: another 32px right, in orange.
           @row width: 48, height: 48, radius: 24, bg: orange, alignment: center, x: 64, y: 0
+            // The avatar's letter in bold white.
             @text "C", color: #ffffff, bold: true
+          // Overflow avatar: a soft-tinted circle showing four more members.
           @row width: 48, height: 48, radius: 24, bg: theme.soft, alignment: center, x: 96, y: 0
+            // "+4" in the accent colour.
             @text "+4", color: theme.accent, bold: true
+        // Like button: a filled heart when liked, an outlined heart when not.
         @button liked ? "♥ Liked" : "♡ Like"
+          // Event clause: runs on each click.
           click
+            // Flip the liked flag; the label updates automatically.
             liked = not liked
+      // Progress card: flex 2 makes it twice as wide as the team card.
       @column flex: 2, padding: 24, spacing: 12, bg: theme.card, radius: 20
+        // Heading that shows the live percentage.
         @text "Launch progress: $progress%", size: 20, bold: true
+        // The bar's track: a fixed 400px-wide pill in the soft tint.
         @row width: 400, height: 16, bg: theme.soft, radius: 8
+          // The filled part: width is progress * 4 px, so 100% fills the 400px track.
           @row width: progress * 4, height: 16, bg: theme.accent, radius: 8
+        // Row holding the two adjust buttons.
         @row spacing: 8
+          // Button that lowers progress.
           @button "-10"
+            // Event clause: runs on each click.
             click
+              // Subtract 10, but clamp to 0 rather than going negative.
               progress = progress > 10 ? progress - 10 : 0
+          // Button that raises progress.
           @button "+10"
+            // Event clause: runs on each click.
             click
+              // Add 10, but clamp at 100.
               progress = progress < 90 ? progress + 10 : 100
+        // Render the child only once progress has reached 100.
         show progress >= 100
+          // Celebration message in the pink accent.
           @text "Shipped! 🎉", color: theme.accent2, bold: true
 
     // shape strip
+    // Row of decorative shapes, vertically centred, 12px apart.
     @row spacing: 12, cross_align: center
+      // A 60px circle (radius is half the size) in the violet accent.
       @row width: 60, height: 60, radius: 30, bg: theme.accent
+      // A rounded square (radius 12) in pink, 80% opaque.
       @row width: 60, height: 60, radius: 12, bg: theme.accent2, opacity: 0.8
+      // A pill: twice as wide as tall, with corners rounded to half the height.
       @row width: 120, height: 60, radius: 30, bg: theme.soft
+      // A nearly square shape (radius 4) in orange, 60% opaque.
       @row width: 60, height: 60, radius: 4, bg: orange, opacity: 0.6
+      // Caption describing the shapes above.
       @text "circles, pills, squares, opacity", color: theme.muted

@@ -1,4 +1,7 @@
+// Top-level print: runs once when the page loads and logs 2 to the console.
 print 1 + 1
 
+// Declare a widget named Hello; the single widget in a file is the page's root.
 widget Hello
+  // A static text node; nothing reactive, so this compiles to plain HTML.
   @text "hello"

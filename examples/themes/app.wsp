@@ -1,27 +1,49 @@
 // Themes, theme tokens, switching at runtime, and a styles block.
+// The default theme (it applies when no other theme is active).
 theme
+  // Indigo accent colour.
   primary: #4f46e5
+  // Light grey surface colour.
   surface: #f4f4f8
+  // Near-black text colour.
   text: #111111
 
+// A variant named "dark"; use_theme("dark") switches to it.
 theme dark
+  // Lighter accent that stays readable on dark backgrounds.
   primary: #a5b4fc
+  // Dark surface colour.
   surface: #1c1c24
+  // Near-white text colour.
   text: #f2f2f2
 
+// The root widget of this program.
 widget Themes
+  // Tracks whether dark mode is on; starts off.
   var dark: bool = false
 
+  // A vertical container with 24px padding and 12px spacing; id lets styles target it.
   @column padding: 24, spacing: 12, id: card
+    // A heading; id lets styles target it.
     @text "Light or dark?", size: 24, id: title
+    // The label offers the opposite of the current mode.
     @button dark ? "go light" : "go dark"
+      // Event clause: runs on each click.
       click
+        // Flip the dark flag.
         dark = not dark
+        // Switch the active theme at runtime to match the flag.
         use_theme(dark ? "dark" : "light")
 
+// Style rules attached to widgets by id.
 styles
+  // Rules for the container with id: card.
   card
+    // Background from the active theme's surface token.
     bg: theme.surface
+    // Rounded corners of 8px.
     radius: 8
+  // Rules for the heading with id: title.
   title
+    // Heading colour from the theme's primary token.
     color: theme.primary

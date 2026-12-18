@@ -1,33 +1,61 @@
 // Classes, inheritance, methods and a widget-typed variable.
+// The root widget of this program.
 widget Shapes
+  // Reactive state typed as the base class Shape, holding a Square with side 2.
   var shape: Shape = Square(2)
 
+  // A vertical container with 8px spacing and 16px padding.
   @column spacing: 8, padding: 16
+    // Shows the shape's name and area; area() is dispatched on the actual subclass.
     @text "${shape.name}: area ${shape.area()}"
+    // Button that swaps in a larger square.
     @button "bigger square"
+      // Event clause: runs on each click.
       click
+        // Side 5 if the current area exceeds 4, otherwise side 3.
         shape = Square(shape.area() > 4 ? 5 : 3)
+    // Button that swaps in a circle.
     @button "circle"
+      // Event clause: runs on each click.
       click
+        // Replace the current shape with a circle of radius 2.
         shape = Circle(2)
 
+// Base class: defines the interface every shape shares.
 class Shape
+  // Display name; subclasses overwrite it.
   var name: string = "shape"
+  // Method returning the area as a float; the base shape has none.
   fn area() -> float
+    // A base shape has zero area.
     return 0.0
 
+// Square inherits name and area() from Shape and overrides area().
 class Square extends Shape
+  // Length of one side.
   var side: int
+  // Constructor taking the side length.
   construct(side: int)
+    // this.side is the field; plain side is the parameter.
     this.side = side
+    // Set the inherited name field.
     name = "square"
+  // Override: area of a square.
   fn area() -> float
+    // side * side is an int, so convert it to float to match the return type.
     return float(side * side)
 
+// Circle inherits from Shape too and overrides area().
 class Circle extends Shape
+  // Radius, as an int.
   var r: int
+  // Constructor taking the radius.
   construct(r: int)
+    // Store the parameter in the field of the same name.
     this.r = r
+    // Set the inherited name field.
     name = "circle"
+  // Override: area of a circle.
   fn area() -> float
+    // Pi (approximated as 3.14) times r squared, converted to float.
     return 3.14 * float(r * r)
