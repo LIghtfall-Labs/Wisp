@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shapes</title>
+<style>
+body{font-family:system-ui,sans-serif;margin:0}body>:first-child{min-height:100vh;box-sizing:border-box}
+.w-col{display:flex;flex-direction:column}
+.c0{gap:8px;padding:16px}
+</style>
+</head>
+<body>
+<div class="w-col c0"><template data-w="1"></template><template data-w="2"></template><template data-w="3"></template></div>
+<script>
+const $R = (() => {
+  let cur = null, owner = null, depth = 0, flushing = false;
+  const queue = new Set();
+  const sig = v => ({ v, subs: new Set() });
+  const get = s => { if (cur) { s.subs.add(cur); cur.deps.add(s) } return s.v };
+  const set = (s, v) => { if (s.v !== v) { s.v = v; for (const e of s.subs) queue.add(e); if (!depth) flush() } };
+  function flush() {
+    if (flushing) return;
+    flushing = true;
+    let n = 0;
+    try {
+      while (queue.size) {
+        if (++n > 1e5) { queue.clear(); throw new Error("wisp: reactive update loop") }
+        const [e] = queue; queue.delete(e); run(e);
+      }
+    } finally { flushing = false }
+  }
+  const batch = f => { depth++; try { return f() } finally { if (!--depth) flush() } };
+  function clean(e) { for (const s of e.deps) s.subs.delete(e); e.deps.clear(); for (const d of e.owned.splice(0)) d() }
+  function run(e) { if (e.dead) return; clean(e); const pc = cur, po = owner; cur = owner = e; try { e.fn() } finally { cur = pc; owner = po } }
+  const onDispose = d => { if (owner) owner.owned.push(d) };
+  function effect(fn) { const e = { fn, deps: new Set(), owned: [], dead: false }; onDispose(() => { e.dead = true; clean(e) }); run(e) }
+  function root(fn) { const o = { owned: [] }, pc = cur, po = owner; cur = null; owner = o; try { fn() } finally { cur = pc; owner = po } return () => { for (const d of o.owned.splice(0)) d() } }
+  const untrack = fn => { const pc = cur; cur = null; try { return fn() } finally { cur = pc } };
+  function el(p, tag, cls) { const e = document.createElement(tag); if (cls) e.className = cls; p.append(e); return e }
+  const txt = (e, f) => effect(() => { e.textContent = f() });
+  const prop = (e, k, f) => effect(() => { const v = f(); if (e[k] !== v) e[k] = v });
+  const css = (e, k, f) => effect(() => e.style.setProperty(k, f()));
+  const on = (e, ev, f) => e.addEventListener(ev, x => batch(() => f(x)));
+  const hover = (e, f) => { on(e, "mouseenter", () => f(true)); on(e, "mouseleave", () => f(false)) };
+  const enter = (e, f) => e.addEventListener("keydown", x => { if (x.key === "Enter") batch(f) });
+  function bind(e, s) { effect(() => { const v = get(s); if (e.value !== v) e.value = v }); on(e, "input", () => set(s, e.value)) }
+  function show(p, c, a, b) {
+    const s = document.createComment(""), t = document.createComment("");
+    p.append(s, t);
+    let d = null, last;
+    onDispose(() => d && d());
+    effect(() => {
+      const v = !!c();
+      if (v === last) return;
+      last = v;
+      untrack(() => {
+        if (d) d();
+        d = null;
+        while (s.nextSibling !== t) s.nextSibling.remove();
+        const br = v ? a : b;
+        if (br) { const f = document.createDocumentFragment(); d = root(() => br(f)); t.parentNode.insertBefore(f, t) }
+      });
+    });
+  }
+  function at(n, build) { const t = document.querySelector('template[data-w="' + n + '"]'); const f = document.createDocumentFragment(); build(f); t.replaceWith(f) }
+  const theme = n => { document.documentElement.dataset.theme = n };
+  const px = v => v + "px";
+  const box = v => (Array.isArray(v) ? v : [v]).map(px).join(" ");
+  const map = o => Object.assign(Object.create(null), o);
+  const num = s => { const n = Number(s); return Number.isFinite(n) ? n : 0 };
+  const int = s => Math.trunc(num(s));
+  return { sig, get, set, batch, effect, root, untrack, onDispose, el, txt, prop, css, on, hover, enter, bind, show, at, theme, px, box, map, num, int };
+})();
+(() => {
+  const P = new WeakMap(), RAW = new WeakMap(), V = new WeakMap();
+  const obj = v => v !== null && typeof v === "object";
+  const ver = t => { let s = V.get(t); if (!s) V.set(t, s = $R.sig(0)); return s };
+  const touch = t => $R.get(ver(t));
+  const bump = t => { const s = ver(t); $R.set(s, s.v + 1) };
+  const H = {
+    get(t, k, r) { touch(t); const v = Reflect.get(t, k, r); return obj(v) ? wrap(v) : v },
+    has(t, k) { touch(t); return Reflect.has(t, k) },
+    ownKeys(t) { touch(t); return Reflect.ownKeys(t) },
+    set(t, k, v, r) { const ok = Reflect.set(t, k, RAW.get(v) || v, r); bump(t); return ok },
+    deleteProperty(t, k) { const ok = Reflect.deleteProperty(t, k); bump(t); return ok },
+  };
+  function wrap(v) {
+    if (!obj(v) || RAW.has(v)) return v;
+    let p = P.get(v);
+    if (!p) { p = new Proxy(v, H); P.set(v, p); RAW.set(p, v) }
+    return p;
+  }
+  $R.reactive = wrap;
+})();
+function Shapes$0($parent, $p, $kids) {
+  const $root = $parent;
+  const shape = $R.sig($R.reactive(new Square$0(2)));
+  $R.at(1, ($f) => {
+    const $e1 = $R.el($f, "span", "");
+    $R.txt($e1, () => ("" + ($R.get(shape).name) + ": area " + ($R.get(shape).area())));
+  });
+  $R.at(2, ($f) => {
+    const $e2 = $R.el($f, "button", "");
+    $e2.textContent = "bigger square";
+    $R.on($e2, "click", () => {
+      $R.set(shape, $R.reactive(new Square$0((($R.get(shape).area() > 4) ? 5 : 3))));
+    });
+  });
+  $R.at(3, ($f) => {
+    const $e3 = $R.el($f, "button", "");
+    $e3.textContent = "circle";
+    $R.on($e3, "click", () => {
+      $R.set(shape, $R.reactive(new Circle$0(2)));
+    });
+  });
+}
+class Shape$0 {
+  constructor() {
+    this.name = "shape";
+  }
+  area() {
+    return 0;
+  }
+}
+class Square$0 extends Shape$0 {
+  constructor(side) {
+    super();
+    this.side = 0;
+    this.side = side;
+    this.name = "square";
+  }
+  area() {
+    return ((this.side * this.side));
+  }
+}
+class Circle$0 extends Shape$0 {
+  constructor(r) {
+    super();
+    this.r = 0;
+    this.r = r;
+    this.name = "circle";
+  }
+  area() {
+    return (3.14 * ((this.r * this.r)));
+  }
+}
+Shapes$0(null, {}, null);
+</script>
+</body>
+</html>

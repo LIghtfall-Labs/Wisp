@@ -1,0 +1,33 @@
+// The Wisp landing page, written in Wisp itself and compiled by the Pages workflow.
+widget Site
+  // Full-page dark background; content is centred in a 760px column.
+  @column bg: #13131d, color: #eceaf7, padding: 64, cross_align: center
+    @column width: 760, spacing: 12
+      // Wordmark (1084x469 source, scaled to 520 wide).
+      @image "assets/wordmark-dark.png", width: 520, height: 225, alt: "Wisp"
+      @text "A small language for web UIs", size: 32, bold: true
+      @text "Wisp is statically typed. One .wsp file is one widget, and the compiler turns a program into a single .html file. Parts that never change become plain HTML with no JavaScript; reactive parts get a runtime of a few KB."
+
+      // Code sample; each line is indented with left padding because HTML collapses spaces.
+      @column bg: #1d1d2b, radius: 12, padding: 16, margin: [12, 0, 12, 0]
+        @text "widget Counter(start: int = 0)"
+        @text "var n: int = start", margin: [0, 0, 0, 16]
+        @text "@column spacing: 8", margin: [0, 0, 0, 16]
+        @text "@text \"count: \$n\", size: 20", margin: [0, 0, 0, 32]
+        @text "@button \"++\"", margin: [0, 0, 0, 32]
+        @text "click", margin: [0, 0, 0, 48]
+        @text "n += 1", margin: [0, 0, 0, 64]
+
+      @text "Live examples", size: 24, bold: true
+      @link "showcase", href: "examples/showcase/", color: #a5b4ff
+      @link "counter", href: "examples/counter/", color: #a5b4ff
+      @link "todos", href: "examples/todos/", color: #a5b4ff
+      @link "themes", href: "examples/themes/", color: #a5b4ff
+      @link "layout", href: "examples/layout/", color: #a5b4ff
+      @link "shapes", href: "examples/shapes/", color: #a5b4ff
+      @link "hello", href: "examples/hello/", color: #a5b4ff
+
+      @text "Links", size: 24, bold: true
+      @link "Source on GitHub", href: "https://github.com/CAJ654/Wisp", color: #a5b4ff
+      @link "Language spec", href: "https://github.com/CAJ654/Wisp/blob/main/Wisp-Language-Spec.md", color: #a5b4ff
+      @link "Grammar", href: "https://github.com/CAJ654/Wisp/blob/main/docs/grammar.md", color: #a5b4ff

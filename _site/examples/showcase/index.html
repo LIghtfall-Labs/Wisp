@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Showcase</title>
+<style>
+body{font-family:system-ui,sans-serif;margin:0}body>:first-child{min-height:100vh;box-sizing:border-box}
+:root{--bg:#f5f3ff;--card:#ffffff;--text:#1e1b4b;--muted:#6b7280;--accent:#7c3aed;--accent2:#ec4899;--soft:#ede9fe;--gap:16}
+:root[data-theme=dark]{--bg:#0f0d1a;--card:#1b1830;--text:#f5f3ff;--muted:#9ca3af;--accent:#a78bfa;--accent2:#f472b6;--soft:#2a2548}
+@media (prefers-color-scheme:dark){:root:not([data-theme]){--bg:#0f0d1a;--card:#1b1830;--text:#f5f3ff;--muted:#9ca3af;--accent:#a78bfa;--accent2:#f472b6;--soft:#2a2548}}
+:root[data-theme=sunset]{--bg:#fff7ed;--card:#ffffff;--text:#431407;--muted:#9a3412;--accent:#ea580c;--accent2:#e11d48;--soft:#ffedd5}
+.w-abs{position:absolute}
+.w-col{display:flex;flex-direction:column}
+.w-row{display:flex;flex-direction:row}
+.w-stack{display:grid;grid-template:1fr/1fr;position:relative}.w-stack>:not(.w-abs){grid-area:1/1}
+.c0{padding:32px;gap:24px;background:var(--bg);color:var(--text)}
+.c1{justify-content:space-between;align-items:center}
+.c2{gap:4px}
+.c3{font-size:34px;font-weight:bold}
+.c4{color:var(--muted)}
+.c5{gap:8px}
+.c6{gap:16px}
+.c7{flex:1;padding:20px;gap:6px;background:var(--accent);border-radius:20px}
+.c8{color:#ffffff;opacity:0.8}
+.c9{font-size:32px;font-weight:bold;color:#ffffff}
+.c10{flex:1;padding:20px;gap:6px;background:var(--accent2);border-radius:20px}
+.c11{flex:1;padding:20px;gap:6px;background:var(--card);border-radius:20px}
+.c12{font-size:32px;font-weight:bold}
+.c13{flex:1;padding:24px;gap:16px;background:var(--card);border-radius:20px}
+.c14{font-size:20px;font-weight:bold}
+.c15{width:150px;height:48px}
+.c16{width:48px;height:48px;border-radius:24px;background:var(--accent);justify-content:center;align-items:center;left:0px;top:0px}
+.c17{color:#ffffff;font-weight:bold}
+.c18{width:48px;height:48px;border-radius:24px;background:var(--accent2);justify-content:center;align-items:center;left:32px;top:0px}
+.c19{width:48px;height:48px;border-radius:24px;background:orange;justify-content:center;align-items:center;left:64px;top:0px}
+.c20{width:48px;height:48px;border-radius:24px;background:var(--soft);justify-content:center;align-items:center;left:96px;top:0px}
+.c21{color:var(--accent);font-weight:bold}
+.c22{flex:2;padding:24px;gap:12px;background:var(--card);border-radius:20px}
+.c23{width:400px;height:16px;background:var(--soft);border-radius:8px}
+.c24{height:16px;background:var(--accent);border-radius:8px}
+.c25{color:var(--accent2);font-weight:bold}
+.c26{gap:12px;align-items:center}
+.c27{width:60px;height:60px;border-radius:30px;background:var(--accent)}
+.c28{width:60px;height:60px;border-radius:12px;background:var(--accent2);opacity:0.8}
+.c29{width:120px;height:60px;border-radius:30px;background:var(--soft)}
+.c30{width:60px;height:60px;border-radius:4px;background:orange;opacity:0.6}
+</style>
+</head>
+<body>
+<div class="w-col c0"><div class="w-row c1"><div class="w-col c2"><span class="c3">Wisp Studio</span><span class="c4">A tiny language, a tidy interface</span></div><div class="w-row c5"><template data-w="1"></template><template data-w="2"></template><template data-w="3"></template></div></div><div class="w-row c6"><div class="w-col c7"><span class="c8">Revenue</span><span class="c9">$48.2k</span><span class="c8">+12% this week</span></div><div class="w-col c10"><span class="c8">Users</span><span class="c9">9,310</span><span class="c8">+340 today</span></div><div class="w-col c11"><span class="c4">Uptime</span><span class="c12">99.98%</span><span class="c4">all systems normal</span></div></div><div class="w-row c6"><div class="w-col c13"><span class="c14">Team</span><div class="w-stack c15"><div class="w-row w-abs c16"><span class="c17">A</span></div><div class="w-row w-abs c18"><span class="c17">B</span></div><div class="w-row w-abs c19"><span class="c17">C</span></div><div class="w-row w-abs c20"><span class="c21">+4</span></div></div><template data-w="4"></template></div><div class="w-col c22"><template data-w="5"></template><div class="w-row c23"><template data-w="6"></template></div><div class="w-row c5"><template data-w="7"></template><template data-w="8"></template></div><template data-w="9"></template></div></div><div class="w-row c26"><div class="w-row c27"></div><div class="w-row c28"></div><div class="w-row c29"></div><div class="w-row c30"></div><span class="c4">circles, pills, squares, opacity</span></div></div>
+<script>
+const $R = (() => {
+  let cur = null, owner = null, depth = 0, flushing = false;
+  const queue = new Set();
+  const sig = v => ({ v, subs: new Set() });
+  const get = s => { if (cur) { s.subs.add(cur); cur.deps.add(s) } return s.v };
+  const set = (s, v) => { if (s.v !== v) { s.v = v; for (const e of s.subs) queue.add(e); if (!depth) flush() } };
+  function flush() {
+    if (flushing) return;
+    flushing = true;
+    let n = 0;
+    try {
+      while (queue.size) {
+        if (++n > 1e5) { queue.clear(); throw new Error("wisp: reactive update loop") }
+        const [e] = queue; queue.delete(e); run(e);
+      }
+    } finally { flushing = false }
+  }
+  const batch = f => { depth++; try { return f() } finally { if (!--depth) flush() } };
+  function clean(e) { for (const s of e.deps) s.subs.delete(e); e.deps.clear(); for (const d of e.owned.splice(0)) d() }
+  function run(e) { if (e.dead) return; clean(e); const pc = cur, po = owner; cur = owner = e; try { e.fn() } finally { cur = pc; owner = po } }
+  const onDispose = d => { if (owner) owner.owned.push(d) };
+  function effect(fn) { const e = { fn, deps: new Set(), owned: [], dead: false }; onDispose(() => { e.dead = true; clean(e) }); run(e) }
+  function root(fn) { const o = { owned: [] }, pc = cur, po = owner; cur = null; owner = o; try { fn() } finally { cur = pc; owner = po } return () => { for (const d of o.owned.splice(0)) d() } }
+  const untrack = fn => { const pc = cur; cur = null; try { return fn() } finally { cur = pc } };
+  function el(p, tag, cls) { const e = document.createElement(tag); if (cls) e.className = cls; p.append(e); return e }
+  const txt = (e, f) => effect(() => { e.textContent = f() });
+  const prop = (e, k, f) => effect(() => { const v = f(); if (e[k] !== v) e[k] = v });
+  const css = (e, k, f) => effect(() => e.style.setProperty(k, f()));
+  const on = (e, ev, f) => e.addEventListener(ev, x => batch(() => f(x)));
+  const hover = (e, f) => { on(e, "mouseenter", () => f(true)); on(e, "mouseleave", () => f(false)) };
+  const enter = (e, f) => e.addEventListener("keydown", x => { if (x.key === "Enter") batch(f) });
+  function bind(e, s) { effect(() => { const v = get(s); if (e.value !== v) e.value = v }); on(e, "input", () => set(s, e.value)) }
+  function show(p, c, a, b) {
+    const s = document.createComment(""), t = document.createComment("");
+    p.append(s, t);
+    let d = null, last;
+    onDispose(() => d && d());
+    effect(() => {
+      const v = !!c();
+      if (v === last) return;
+      last = v;
+      untrack(() => {
+        if (d) d();
+        d = null;
+        while (s.nextSibling !== t) s.nextSibling.remove();
+        const br = v ? a : b;
+        if (br) { const f = document.createDocumentFragment(); d = root(() => br(f)); t.parentNode.insertBefore(f, t) }
+      });
+    });
+  }
+  function at(n, build) { const t = document.querySelector('template[data-w="' + n + '"]'); const f = document.createDocumentFragment(); build(f); t.replaceWith(f) }
+  const theme = n => { document.documentElement.dataset.theme = n };
+  const px = v => v + "px";
+  const box = v => (Array.isArray(v) ? v : [v]).map(px).join(" ");
+  const map = o => Object.assign(Object.create(null), o);
+  const num = s => { const n = Number(s); return Number.isFinite(n) ? n : 0 };
+  const int = s => Math.trunc(num(s));
+  return { sig, get, set, batch, effect, root, untrack, onDispose, el, txt, prop, css, on, hover, enter, bind, show, at, theme, px, box, map, num, int };
+})();
+function Showcase$0($parent, $p, $kids) {
+  const $root = $parent;
+  const progress = $R.sig(40);
+  const liked = $R.sig(false);
+  $R.at(1, ($f) => {
+    const $e1 = $R.el($f, "button", "");
+    $e1.textContent = "Light";
+    $R.on($e1, "click", () => {
+      $R.theme("base");
+    });
+  });
+  $R.at(2, ($f) => {
+    const $e2 = $R.el($f, "button", "");
+    $e2.textContent = "Dark";
+    $R.on($e2, "click", () => {
+      $R.theme("dark");
+    });
+  });
+  $R.at(3, ($f) => {
+    const $e3 = $R.el($f, "button", "");
+    $e3.textContent = "Sunset";
+    $R.on($e3, "click", () => {
+      $R.theme("sunset");
+    });
+  });
+  $R.at(4, ($f) => {
+    const $e4 = $R.el($f, "button", "");
+    $R.txt($e4, () => ($R.get(liked) ? "♥ Liked" : "♡ Like"));
+    $R.on($e4, "click", () => {
+      $R.set(liked, !($R.get(liked)));
+    });
+  });
+  $R.at(5, ($f) => {
+    const $e5 = $R.el($f, "span", "c14");
+    $R.txt($e5, () => ("Launch progress: " + ($R.get(progress)) + "%"));
+  });
+  $R.at(6, ($f) => {
+    const $e6 = $R.el($f, "div", "w-row c24");
+    $R.css($e6, "width", () => $R.px(($R.get(progress) * 4)));
+  });
+  $R.at(7, ($f) => {
+    const $e7 = $R.el($f, "button", "");
+    $e7.textContent = "-10";
+    $R.on($e7, "click", () => {
+      $R.set(progress, (($R.get(progress) > 10) ? ($R.get(progress) - 10) : 0));
+    });
+  });
+  $R.at(8, ($f) => {
+    const $e8 = $R.el($f, "button", "");
+    $e8.textContent = "+10";
+    $R.on($e8, "click", () => {
+      $R.set(progress, (($R.get(progress) < 90) ? ($R.get(progress) + 10) : 100));
+    });
+  });
+  $R.at(9, ($f) => {
+    $R.show($f, () => ($R.get(progress) >= 100), ($f) => {
+      const $e9 = $R.el($f, "span", "c25");
+      $e9.textContent = "Shipped! 🎉";
+    }, null);
+  });
+}
+Showcase$0(null, {}, null);
+</script>
+</body>
+</html>

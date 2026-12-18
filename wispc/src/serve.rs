@@ -33,6 +33,9 @@ fn handle(mut s: TcpStream, entry: &Path, root: &Path) -> std::io::Result<()> {
         }
     } else {
         let rel = path.trim_start_matches('/');
+        // a trailing slash means the folder's index.html
+        let rel = if rel.ends_with('/') { format!("{rel}index.html") } else { rel.to_string() };
+        let rel = rel.as_str();
         // only plain relative paths inside the project folder
         if rel.split('/').any(|seg| seg == ".." || seg.is_empty()) || rel.contains(['\\', ':']) {
             ("403 Forbidden", "text/plain", b"forbidden".to_vec())

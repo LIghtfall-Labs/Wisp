@@ -1,0 +1,48 @@
+name: Deploy GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: wispc
+      - name: Build compiler
+        run: cargo build --release --manifest-path wispc/Cargo.toml
+      - name: Assemble site
+        run: |
+          ./wispc/target/release/wisp build site/app.wsp -o _site
+          cp -r site/assets _site/assets
+          # Wisp has no way to set <head>, so add the favicon after compiling.
+          sed -i 's|</head>|<link rel="icon" href="assets/icon.png"></head>|' _site/index.html
+          for d in examples/*/; do
+            n=$(basename "$d")
+            ./wispc/target/release/wisp build "$d/app.wsp" -o "_site/examples/$n"
+          done
+      - uses: actions/upload-pages-artifact@v3
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

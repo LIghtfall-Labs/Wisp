@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Site</title>
+<style>
+body{font-family:system-ui,sans-serif;margin:0}body>:first-child{min-height:100vh;box-sizing:border-box}
+.w-col{display:flex;flex-direction:column}
+.c0{background:#13131d;color:#eceaf7;padding:64px;align-items:center}
+.c1{width:760px;gap:12px}
+.c2{font-size:32px;font-weight:bold}
+.c3{background:#1d1d2b;border-radius:12px;padding:16px;margin:12px 0px 12px 0px}
+.c4{margin:0px 0px 0px 16px}
+.c5{margin:0px 0px 0px 32px}
+.c6{margin:0px 0px 0px 48px}
+.c7{margin:0px 0px 0px 64px}
+.c8{font-size:24px;font-weight:bold}
+.c9{color:#a5b4ff}
+</style>
+<link rel="icon" href="assets/icon.png"></head>
+<body>
+<div class="w-col c0"><div class="w-col c1"><img src="assets/wordmark-dark.png" width="520" height="225" alt="Wisp"><span class="c2">A small language for web UIs</span><span>Wisp is statically typed. One .wsp file is one widget, and the compiler turns a program into a single .html file. Parts that never change become plain HTML with no JavaScript; reactive parts get a runtime of a few KB.</span><div class="w-col c3"><span>widget Counter(start: int = 0)</span><span class="c4">var n: int = start</span><span class="c4">@column spacing: 8</span><span class="c5">@text &quot;count: $n&quot;, size: 20</span><span class="c5">@button &quot;++&quot;</span><span class="c6">click</span><span class="c7">n += 1</span></div><span class="c8">Live examples</span><a class="c9" href="examples/showcase/">showcase</a><a class="c9" href="examples/counter/">counter</a><a class="c9" href="examples/todos/">todos</a><a class="c9" href="examples/themes/">themes</a><a class="c9" href="examples/layout/">layout</a><a class="c9" href="examples/shapes/">shapes</a><a class="c9" href="examples/hello/">hello</a><span class="c8">Links</span><a class="c9" href="https://github.com/CAJ654/Wisp">Source on GitHub</a><a class="c9" href="https://github.com/CAJ654/Wisp/blob/main/Wisp-Language-Spec.md">Language spec</a><a class="c9" href="https://github.com/CAJ654/Wisp/blob/main/docs/grammar.md">Grammar</a></div></div>
+</body>
+</html>
