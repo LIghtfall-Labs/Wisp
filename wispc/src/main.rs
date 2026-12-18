@@ -22,6 +22,9 @@ fn main() -> ExitCode {
 fn real_main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let Some((cmd, rest)) = args.split_first() else {
+        if double_clicked() {
+            return finish_double_click();
+        }
         eprint!("{USAGE}");
         return ExitCode::FAILURE;
     };
@@ -159,4 +162,31 @@ fn install() -> Result<(), String> {
     println!("installed to {}
 open a NEW terminal and run: wisp new hello", dir.display());
     Ok(())
+}
+
+/// True when Windows made a fresh console just for us (exe opened from Explorer).
+#[cfg(windows)]
+fn double_clicked() -> bool {
+    extern "system" {
+        fn GetConsoleProcessList(list: *mut u32, count: u32) -> u32;
+    }
+    let mut pids = [0u32; 2];
+    unsafe { GetConsoleProcessList(pids.as_mut_ptr(), 2) == 1 }
+}
+#[cfg(not(windows))]
+fn double_clicked() -> bool {
+    false
+}
+
+/// Double-click path: install, then keep the window open so the message can be read.
+fn finish_double_click() -> ExitCode {
+    let r = install();
+    match &r {
+        Ok(()) => println!("
+Done. Open a new terminal (PowerShell) and type: wisp new hello"),
+        Err(e) => eprintln!("error: {e}"),
+    }
+    println!("Press Enter to close.");
+    let _ = std::io::stdin().read_line(&mut String::new());
+    if r.is_ok() { ExitCode::SUCCESS } else { ExitCode::FAILURE }
 }
