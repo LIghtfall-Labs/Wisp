@@ -28,6 +28,6 @@ widget Site
       @link "hello", href: "examples/hello/", color: #a5b4ff
 
       @text "Links", size: 24, bold: true
-      @link "Source on GitHub", href: "https://github.com/CAJ654/Wisp", color: #a5b4ff
-      @link "Language spec", href: "https://github.com/CAJ654/Wisp/blob/main/Wisp-Language-Spec.md", color: #a5b4ff
-      @link "Grammar", href: "https://github.com/CAJ654/Wisp/blob/main/docs/grammar.md", color: #a5b4ff
+      @link "Source on GitHub", href: "https://github.com/LIghtfall-Labs/Wisp", color: #a5b4ff
+      @link "Language spec", href: "https://github.com/LIghtfall-Labs/Wisp/blob/main/Wisp-Language-Spec.md", color: #a5b4ff
+      @link "Grammar", href: "https://github.com/LIghtfall-Labs/Wisp/blob/main/docs/grammar.md", color: #a5b4ff
