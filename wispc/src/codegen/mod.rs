@@ -26,6 +26,12 @@ const CORE: &str = include_str!("../runtime/core.js");
 // !== the copy read from a list (`list.contains(raw)` is false); wrap objects at construction if that matters.
 const PROXY: &str = include_str!("../runtime/proxy.js");
 const EACH: &str = include_str!("../runtime/each.js");
+/// Browser services, each included only when the program calls it.
+const EXTRAS: &[(&str, &str)] = &[
+    ("store", include_str!("../runtime/store.js")),
+    ("files", include_str!("../runtime/files.js")),
+    ("wisp", include_str!("../runtime/wisp.js")),
+];
 
 pub struct Gen<'a> {
     c: &'a Checked,
@@ -42,6 +48,8 @@ pub struct Gen<'a> {
     uses_each: bool,
     /// An `extern` import was emitted, so the script must be a module.
     uses_extern: bool,
+    /// Names of the `EXTRAS` the program uses.
+    extras: BTreeSet<&'static str>,
     tmp: u32,
     /// Per file: (widget function, helpers).
     chunks: HashMap<usize, (String, String)>,
@@ -65,6 +73,7 @@ pub fn generate(c: &Checked) -> String {
         uses_proxy: false,
         uses_each: false,
         uses_extern: false,
+        extras: BTreeSet::new(),
         tmp: 0,
         chunks: HashMap::new(),
         file: e,
@@ -107,13 +116,19 @@ pub fn generate(c: &Checked) -> String {
         code += &format!("{}${e}(null, {{}}, null);\n", root.name);
     }
     let mut script = String::new();
-    if code.contains("$R") {
+    // `files` and `wisp` call back through `$R.batch`
+    if code.contains("$R") || g.extras.iter().any(|x| *x != "store") {
         script += CORE;
         if g.uses_proxy {
             script += PROXY;
         }
         if g.uses_each {
             script += EACH;
+        }
+    }
+    for (name, js) in EXTRAS {
+        if g.extras.contains(name) {
+            script += js;
         }
     }
     script += &code;

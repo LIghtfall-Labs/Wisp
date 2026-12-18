@@ -1,0 +1,34 @@
+widget Ide
+  var files: map<string,string> = load("project", {main: "widget A"})
+  var problems: list<Problem> = []
+  var built: string = ""
+  var log: list<string> = []
+
+  @column
+    @button "build"
+      click
+        save("project", files)
+        wisp_build("main", files, (html: string, ps: list<Problem>) => done(html, ps))
+    @button "format"
+      click
+        wisp_fmt(files["main"], (out: string, ps: list<Problem>) => done(out, ps))
+    @button "export"
+      click
+        download("index.html", built)
+        download_zip("project.zip", files)
+    @button "import"
+      click
+        pick_files(".wsp,.zip", (got: map<string,string>) => merge(got))
+    for p in problems
+      @text "${p.file}:${p.line}:${p.col} ${p.msg}"
+    @frame html: built.replace("<head>", "<head><base target=_blank>")
+      message m
+        log.push(m)
+
+  fn done(html: string, ps: list<Problem>)
+    built = html
+    problems = ps
+
+  fn merge(got: map<string,string>)
+    for k in got.keys()
+      files[k] = got[k]

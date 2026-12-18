@@ -213,6 +213,19 @@ impl<'a> Gen<'a> {
                     ("float", false) => format!("({joined})"),
                     ("after", _) => format!("$R.after({joined})"),
                     ("cancel", _) => format!("clearTimeout({joined})"),
+                    ("save" | "load", _) => {
+                        self.extras.insert("store");
+                        format!("$S.{n}({joined})")
+                    }
+                    ("download" | "download_zip" | "pick_files", _) => {
+                        self.extras.insert("files");
+                        let f = match n.as_str() { "download" => "download", "download_zip" => "downloadZip", _ => "pick" };
+                        format!("$F.{f}({joined})")
+                    }
+                    ("wisp_build" | "wisp_fmt", _) => {
+                        self.extras.insert("wisp");
+                        format!("$W.{}({joined})", &n[5..])
+                    }
                     _ => format!("$R.theme({joined})"),
                 };
             }
@@ -229,6 +242,8 @@ impl<'a> Gen<'a> {
             let arg = |i: usize| a.get(i).cloned().unwrap_or_default();
             return match (&ot, m.as_str()) {
                 (Ty::Str, "upper") => format!("{o}.toUpperCase()"),
+                // split/join, not replaceAll: a `$` in the replacement stays literal
+                (Ty::Str, "replace") => format!("{o}.split({}).join({})", arg(0), arg(1)),
                 (Ty::Str, "lower") => format!("{o}.toLowerCase()"),
                 (Ty::Str, "contains") | (Ty::List(_), "contains") => format!("{o}.includes({joined})"),
                 (Ty::List(_), "pop") => format!("({o}.pop() ?? null)"),
@@ -579,6 +594,7 @@ impl<'a> Gen<'a> {
         match *event {
             "click" => format!("{p}$R.on({v}, \"click\", () => {{\n{b}{p}}});\n"),
             "hover" => format!("{p}$R.hover({v}, ({}) => {{\n{b}{p}}});\n", pname.unwrap_or_else(|| "$h".into())),
+            "message" => format!("{p}$R.message({v}, ({}) => {{\n{b}{p}}});\n", pname.unwrap_or_else(|| "$m".into())),
             "key" => {
                 let c = combo.as_ref().and_then(|(c, _)| crate::elements::key_combo(c).ok()).unwrap_or_default();
                 format!("{p}$R.key({v}, {}, () => {{\n{b}{p}}});\n", js_str(&c))

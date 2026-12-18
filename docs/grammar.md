@@ -82,6 +82,7 @@ Show       ← ('show' | 'hide') Expr Block(ViewItem) ('else' Block(ViewItem))?
 ViewFor    ← 'for' IDENT 'in' Expr (',' 'key' ':' Expr)? Block(ViewItem)
 Handler    ← ('click' | 'hover' | 'change' | 'submit') IDENT? Block(Stmt)
            | 'key' STRING Block(Stmt)
+           | 'message' IDENT? Block(Stmt)               // on a frame; not a keyword
 Block(X)   ← NEWLINE INDENT X+ DEDENT
 
 Stmt       ← VarDecl NEWLINE | FnDecl | If | While | For
@@ -152,7 +153,8 @@ Following the spec grammar, unary binds tighter than `**`: `-2 ** 2` is
   scope is an error. Shadowing an outer name is allowed.
 - **Class scope:** inside methods, fields, getters and methods (including
   inherited ones) can be used without `this.`.
-- **Builtins:** named colors, `int`, `float`, `use_theme`, `after`, `cancel`. Alignment names such
+- **Builtins:** named colors, `int`, `float`, `use_theme`, `after`, `cancel`, `save`, `load`, `download`,
+  `download_zip`, `pick_files`, `wisp_build`, `wisp_fmt`, and the type `Problem`. Alignment names such
   as `center` resolve only where the expected type is an alignment enum.
 
 ## 6. Resolved ambiguities

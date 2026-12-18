@@ -1,0 +1,5 @@
+error: `message` only works on `frame`
+ --> tests/errors/message_on_button.wsp:3:5
+  |
+3 |     message m
+  |     ^^^^^^^

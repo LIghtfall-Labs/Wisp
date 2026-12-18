@@ -130,6 +130,15 @@ struct WSig {
     statics: HashMap<String, Ty>,
 }
 
+/// File index of built-in types such as `Problem`, which belong to no file.
+pub const BUILTIN_FILE: usize = usize::MAX;
+
+/// Built-in functions. `after` and `cancel` are timers; the rest are browser services.
+const BUILTINS: &[&str] = &[
+    "int", "float", "use_theme", "after", "cancel", "save", "load", "download", "download_zip", "pick_files", "wisp_build",
+    "wisp_fmt",
+];
+
 pub fn check(prog: &Program, ids: &[FileIds]) -> (Info, Vec<Diag>) {
     let mut ck = Ck {
         prog,
@@ -148,6 +157,12 @@ pub fn check(prog: &Program, ids: &[FileIds]) -> (Info, Vec<Diag>) {
         allow_theme: false,
     };
     ck.app_theme();
+    // `Problem`: one compiler diagnostic, as `wisp_build` and `wisp_fmt` report it.
+    let mut problem = ClassInfo::default();
+    for (n, t) in [("file", Ty::Str), ("line", Ty::Int), ("col", Ty::Int), ("len", Ty::Int), ("msg", Ty::Str), ("note", Ty::Str)] {
+        problem.fields.insert(n.to_string(), (t, false));
+    }
+    ck.classes.insert((BUILTIN_FILE, "Problem".into()), problem);
     for f in 0..prog.files.len() {
         ck.collect_classes(f);
     }
@@ -259,6 +274,10 @@ impl<'a> Ck<'a> {
                     n if self.classes.contains_key(&(self.file, n.to_string())) => {
                         arity(self, 0);
                         Ty::Class(self.file, n.to_string())
+                    }
+                    "Problem" => {
+                        arity(self, 0);
+                        Ty::Class(BUILTIN_FILE, "Problem".into())
                     }
                     _ => {
                         self.error(err(*span, format!("unknown type `{name}`")));
@@ -536,7 +555,7 @@ impl<'a> Ck<'a> {
         for c in NAMED_COLORS {
             builtins.insert(c.to_string(), Sym { ty: Ty::Color, res: Res::NamedColor, mutable: false });
         }
-        for b in ["int", "float", "use_theme", "after", "cancel"] {
+        for b in BUILTINS {
             builtins.insert(b.to_string(), Sym { ty: Ty::Err, res: Res::Builtin, mutable: false });
         }
         self.scopes = vec![builtins, HashMap::new()];
@@ -1140,6 +1159,9 @@ impl<'a> Ck<'a> {
         if *event == "submit" && el != Some("input") {
             self.error(err(*span, "`submit` only works on `input`"));
         }
+        if *event == "message" && el != Some("frame") {
+            self.error(err(*span, "`message` only works on `frame`"));
+        }
         if *event == "change" && !matches!(el, Some("input" | "textarea")) {
             self.error(err(*span, "`change` only works on `input` and `textarea`"));
         }
@@ -1152,7 +1174,7 @@ impl<'a> Ck<'a> {
         if let Some((p, ps)) = param {
             let t = match *event {
                 "hover" => Ty::Bool,
-                "change" => Ty::Str,
+                "change" | "message" => Ty::Str,
                 _ => {
                     self.error(err(*ps, format!("`{event}` has no parameter")));
                     Ty::Err
@@ -1457,7 +1479,7 @@ impl<'a> Ck<'a> {
                 self.pop();
                 self.unify(at, bt, e.span)
             }
-            ExprKind::Call(callee, args) => self.call(e, callee, args),
+            ExprKind::Call(callee, args) => self.call(e, callee, args, want),
             ExprKind::Member(obj, name) => {
                 if matches!(obj.kind, ExprKind::Super) {
                     self.error(err(e.span, "call the parent method: `super.name(...)`"));
@@ -1694,12 +1716,12 @@ impl<'a> Ck<'a> {
         }
     }
 
-    fn call(&mut self, e: &Expr, callee: &Expr, args: &[Expr]) -> Ty {
+    fn call(&mut self, e: &Expr, callee: &Expr, args: &[Expr], want: Option<&Ty>) -> Ty {
         // builtins: int(x), float(x), use_theme(name)
         if let ExprKind::Name(n) = &callee.kind {
             if self.lookup(n).is_some_and(|s| s.res == Res::Builtin) {
                 self.info.res.insert(callee.id, Res::Builtin);
-                return self.builtin_call(n, args, e.span);
+                return self.builtin_call(n, args, e.span, want);
             }
         }
         if let ExprKind::Super = callee.kind {
@@ -1758,9 +1780,13 @@ impl<'a> Ck<'a> {
         }
     }
 
-    fn builtin_call(&mut self, n: &str, args: &[Expr], span: Span) -> Ty {
-        if n == "after" {
-            return self.after_call(args, span);
+    fn builtin_call(&mut self, n: &str, args: &[Expr], span: Span, want: Option<&Ty>) -> Ty {
+        match n {
+            "after" => return self.after_call(args, span),
+            "save" | "load" | "download" | "download_zip" | "pick_files" | "wisp_build" | "wisp_fmt" => {
+                return self.service_call(n, args, span, want)
+            }
+            _ => {}
         }
         if args.len() != 1 {
             self.error(err(span, format!("`{n}` takes 1 argument")));
@@ -1800,6 +1826,62 @@ impl<'a> Ck<'a> {
         }
     }
 
+    /// Browser services: storage, files and the compiler. Each checks its own arguments.
+    /// `want` is the type the caller expects; `load` passes it on to its fallback, so `load("k", {})` works.
+    fn service_call(&mut self, n: &str, args: &[Expr], span: Span, want_back: Option<&Ty>) -> Ty {
+        let files = Ty::Map(Box::new(Ty::Str), Box::new(Ty::Str));
+        let problems = Ty::List(Box::new(Ty::Class(BUILTIN_FILE, "Problem".into())));
+        // Expected arguments; `None` is checked below (any storable value, or a callback).
+        let (want, usage): (Vec<Option<Ty>>, &str) = match n {
+            "save" => (vec![Some(Ty::Str), None], "save(key, value)"),
+            "load" => (vec![Some(Ty::Str), want_back.cloned()], "load(key, fallback)"),
+            "download" => (vec![Some(Ty::Str), Some(Ty::Str)], "download(name, text)"),
+            "download_zip" => (vec![Some(Ty::Str), Some(files.clone())], "download_zip(name, files)"),
+            "pick_files" => (vec![Some(Ty::Str), None], "pick_files(accept, done)"),
+            "wisp_build" => (vec![Some(Ty::Str), Some(files.clone()), None], "wisp_build(entry, files, done)"),
+            _ => (vec![Some(Ty::Str), None], "wisp_fmt(source, done)"),
+        };
+        if args.len() != want.len() {
+            self.error(err(span, format!("`{n}` takes {} arguments: `{usage}`", want.len())));
+            for a in args {
+                self.expr(a, None);
+            }
+            return if n == "load" { Ty::Err } else { Ty::Void };
+        }
+        let mut last = Ty::Err;
+        for (a, w) in args.iter().zip(&want) {
+            last = self.expr(a, w.as_ref());
+            if let Some(w) = w {
+                self.expect_fits(&last, w, a.span);
+            }
+        }
+        let callback = match n {
+            "pick_files" => Some(vec![files]),
+            "wisp_build" | "wisp_fmt" => Some(vec![Ty::Str, problems]),
+            _ => None,
+        };
+        if let Some(ps) = callback {
+            let ok = match &last {
+                Ty::Fn(got, _, _) => got.len() == ps.len() && got.iter().zip(&ps).all(|(g, p)| self.fits(p, g)),
+                Ty::Err => true,
+                _ => false,
+            };
+            if !ok {
+                let want = ps.iter().map(|p| p.to_string()).collect::<Vec<_>>().join(", ");
+                self.error(err(args[args.len() - 1].span, format!("expected a function `fn({want})`, found `{last}`")));
+            }
+            return Ty::Void;
+        }
+        if matches!(n, "save" | "load") && !storable(&last) {
+            self.error(err(args[1].span, format!("`{n}` stores numbers, strings, bools, and lists and maps of them, not `{last}`")));
+        }
+        if n == "load" {
+            last
+        } else {
+            Ty::Void
+        }
+    }
+
     /// `after(ms, f)` runs `f` once, `ms` milliseconds from now, and returns an id for `cancel`.
     fn after_call(&mut self, args: &[Expr], span: Span) -> Ty {
         if args.len() != 2 {
@@ -1827,6 +1909,7 @@ impl<'a> Ck<'a> {
             Ty::Str => match m {
                 "upper" | "lower" | "trim" => Some(fnt(vec![], Ty::Str)),
                 "contains" => Some(fnt(vec![Ty::Str], Ty::Bool)),
+                "replace" => Some(fnt(vec![Ty::Str, Ty::Str], Ty::Str)),
                 _ => None,
             },
             Ty::List(t) => {
@@ -1931,6 +2014,16 @@ fn returns(body: &[Stmt]) -> bool {
     match body.last().map(|s| &s.kind) {
         Some(StmtKind::Return(_)) => true,
         Some(StmtKind::If(_, a, b)) => returns(a) && returns(b),
+        _ => false,
+    }
+}
+
+/// Types that survive a JSON round trip, for `save` and `load`.
+fn storable(t: &Ty) -> bool {
+    match t {
+        Ty::Int | Ty::Float | Ty::Str | Ty::Bool | Ty::Err => true,
+        Ty::List(x) | Ty::Opt(x) => storable(x),
+        Ty::Map(k, v) => **k == Ty::Str && storable(v),
         _ => false,
     }
 }

@@ -1,0 +1,5 @@
+error: `save` stores numbers, strings, bools, and lists and maps of them, not `C`
+ --> tests/errors/save_not_storable.wsp:7:17
+  |
+7 |       save("k", C())
+  |                 ^^^

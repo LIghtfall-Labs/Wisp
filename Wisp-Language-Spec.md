@@ -2,7 +2,7 @@
 
 A lightweight, statically typed language for building web GUI applications. Wisp source compiles to HTML, CSS and a tiny JavaScript runtime. The compiler is written in Rust.
 
-Status: draft v0.5. Section 19 lists which points were decided and which are interpretations to confirm. v0.5 adds `textarea`, `frame` and `scroll`, the `key` event, timers, JavaScript interop (section 20) and installable apps (section 21).
+Status: draft v0.6. Section 19 lists which points were decided and which are interpretations to confirm. v0.5 adds `textarea`, `frame` and `scroll`, the `key` event, timers, JavaScript interop (section 20) and installable apps (section 21). v0.6 adds browser services: storage, files and the compiler itself (section 22), the frame `message` event and `string.replace`.
 
 ## 1. Mission
 
@@ -276,8 +276,9 @@ Five events. An event clause is a line inside a widget invocation's block:
 | `change` | `input` value changes | the new `string` |
 | `submit` | `input` receives Enter | none |
 | `key "ctrl+s"` | a key combination is pressed while focus is inside the widget | none |
+| `message` | the page inside a `frame` sends a string with `parent.postMessage` | the `string` |
 
-`click`, `hover` and `key` work on every widget. `change` works on `input` and `textarea`, and `submit` on `input`. An event clause that isn't valid for the element is a compile error.
+`click`, `hover` and `key` work on every widget. `change` works on `input` and `textarea`, `submit` on `input`, and `message` on `frame`. An event clause that isn't valid for the element is a compile error.
 
 **`key`.** The string names one key, optionally after modifiers joined with `+`: `"ctrl+s"`, `"shift+tab"`, `"enter"`, `"escape"` (or `"esc"`), `"alt+arrowup"`, `"ctrl+space"`. Case does not matter. The modifiers are `ctrl`, `alt` and `shift`, and `ctrl` also matches Cmd on macOS. Key names are the browser's `KeyboardEvent.key` in lowercase. A combination matches only with exactly its modifiers, so `"ctrl+s"` does not fire for Ctrl+Shift+S. When it matches, the browser's default action (such as saving the page) is cancelled. The clause listens on the widget, so it fires when the focused element is the widget or inside it. `key` is not a keyword: it is recognised only at the start of a view line followed by a string.
 
@@ -787,3 +788,22 @@ app
 Every value must be written out as a literal. Paths are relative to the entry file.
 
 `wisp build app.wsp --pwa` writes `index.html`, `manifest.webmanifest`, a service worker `sw.js`, and copies of the icons, the files and the extern `.js` files. The service worker caches all of them, so the app works offline after the first visit. Its cache name is a hash of the output, so a new build replaces the old cache. Without `--pwa`, the `app` block only sets the page title.
+
+## 22. Browser services
+
+Built-in functions for things a page can only do through the browser. Each one adds its runtime code to the page only when the program calls it.
+
+| Function | Does |
+|---|---|
+| `save(key: string, value: T)` | stores `value` in the browser (`localStorage`), surviving reloads |
+| `load(key: string, fallback: T) -> T` | reads what `save` stored, or `fallback` if nothing is stored or it cannot be read |
+| `download(name: string, text: string)` | offers `text` as a file download |
+| `download_zip(name: string, files: map<string,string>)` | offers the files, by path, as a `.zip` download |
+| `pick_files(accept: string, done: fn(map<string,string>))` | opens the file picker and calls `done` with each chosen file's text, by name. A chosen `.zip` is expanded into its files. `accept` is a list such as `".wsp,.zip"` |
+| `wisp_build(entry: string, files: map<string,string>, done: fn(string, list<Problem>))` | compiles a Wisp program given as files, and calls `done` with the page's HTML (`""` on failure) and its problems |
+| `wisp_fmt(source: string, done: fn(string, list<Problem>))` | formats one file, and calls `done` with the result (`""` on failure) and its problems |
+
+- `T` for `save` and `load` is a number, `string`, `bool`, or a list, map (with `string` keys) or nullable of those. What `load` reads is trusted to have the type of `fallback`. `load` takes the type of its `fallback` from where its result goes, so `var files: map<string,string> = load("files", {})` works.
+- `Problem` is a built-in type with the fields `file`, `msg` and `note` (`string`, `note` is `""` when there is none) and `line`, `col` and `len` (`int`, counted in characters from 1). It cannot be constructed.
+- `wisp_build` and `wisp_fmt` run the real compiler, built to WebAssembly from `wispc-wasm/`. They load `wispc.wasm` from next to the page (list it in the `app` block's `files`) and run it in a background worker, so a build never blocks the page.
+- `string.replace(a, b)` replaces every `a` with `b`. A `$` in `b` is literal.

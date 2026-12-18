@@ -1,0 +1,19 @@
+widget Services
+  var count: int = load("count", 0)
+  var tags: list<string> = load("tags", ["none"])
+  var got: string = "no message"
+
+  @column
+    @text "count: $count, tags: ${tags.length}"
+    @text "replace: ${"a-b-a".replace("a", "\$x")}"
+    @button "save"
+      click
+        count += 1
+        tags.push("t")
+        save("count", count)
+        save("tags", tags)
+        count = load("count", 0) * 10
+    @frame html: "<script>parent.postMessage('hello from frame', '*')</script>"
+      message m
+        got = m
+    @text "got: $got"

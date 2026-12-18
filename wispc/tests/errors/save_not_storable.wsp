@@ -1,0 +1,7 @@
+class C
+  var x: int = 0
+
+widget A
+  @button "b"
+    click
+      save("k", C())

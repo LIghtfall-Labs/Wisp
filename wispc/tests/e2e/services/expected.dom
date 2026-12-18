@@ -1,0 +1,9 @@
+<div class="w-col">
+<span>count: 10, tags: 2</span>
+<span>replace: $x-b-$x</span>
+<button>save</button>
+<iframe class="w-frame" sandbox="allow-scripts" srcdoc="&lt;script&gt;parent.postMessage('hello from frame', '*')&lt;/script&gt;">
+</iframe>
+<span>got: hello from frame</span>
+</div>
+<pre id="log">stored: 1 ["none","t"]</pre>

@@ -1,0 +1,5 @@
+error: `wisp_build` takes 3 arguments: `wisp_build(entry, files, done)`
+ --> tests/errors/wisp_build_args.wsp:4:7
+  |
+4 |       wisp_build("app.wsp")
+  |       ^^^^^^^^^^^^^^^^^^^^^

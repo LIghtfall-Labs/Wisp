@@ -1,0 +1,7 @@
+widget A
+  @button "b"
+    click
+      pick_files(".wsp", (s: string) => print_it(s))
+
+  fn print_it(s: string)
+    print s

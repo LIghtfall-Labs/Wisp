@@ -1,0 +1,4 @@
+widget A
+  @button "b"
+    message m
+      print m

@@ -1,0 +1,6 @@
+[build]
+target = "wasm32-unknown-unknown"
+
+[target.wasm32-unknown-unknown]
+# The parser recurses once per nesting level; the CLI gives it 64 MB, so give wasm 16 MB.
+rustflags = ["-C", "link-arg=-zstack-size=16777216"]

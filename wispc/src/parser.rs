@@ -416,6 +416,15 @@ impl<'a> P<'a> {
                 let body = self.stmt_block(start)?;
                 View::Handler { event, param, combo: None, body, span: start }
             }
+            T::Ident(k) if k == "message" && matches!(self.peek_n(1), T::Ident(_) | T::Newline) => {
+                let start = self.bump().span;
+                let param = match self.peek().clone() {
+                    T::Ident(s) => Some((s, self.bump().span)),
+                    _ => None,
+                };
+                let body = self.stmt_block(start)?;
+                View::Handler { event: "message", param, combo: None, body, span: start }
+            }
             T::Ident(k) if k == "key" && matches!(self.peek_n(1), T::Str(_)) => {
                 let start = self.bump().span;
                 let combo = self.plain_string("a key combination", "a key combination, like \"ctrl+s\"")?;

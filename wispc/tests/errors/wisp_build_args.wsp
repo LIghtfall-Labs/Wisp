@@ -1,0 +1,4 @@
+widget A
+  @button "b"
+    click
+      wisp_build("app.wsp")

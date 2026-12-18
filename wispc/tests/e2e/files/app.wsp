@@ -1,0 +1,6 @@
+widget Files
+  var files: map<string,string> = {a: "x"}
+
+  @button "export"
+    click
+      download_zip("p.zip", files)

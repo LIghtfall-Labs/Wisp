@@ -1,0 +1,4 @@
+<button>export</button>
+<pre id="log">
+</pre>
+<p>unzip: {"a.wsp":"widget A","sub/b.wsp":"widget B"}</p>

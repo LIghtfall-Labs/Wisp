@@ -1,0 +1,5 @@
+error: expected a function `fn(map<string,string>)`, found `fn(string) -> void`
+ --> tests/errors/pick_files_callback.wsp:4:26
+  |
+4 |       pick_files(".wsp", (s: string) => print_it(s))
+  |                          ^^^^^^^^^^^^^^^^^^^^^^^^^^

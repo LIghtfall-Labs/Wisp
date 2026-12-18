@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ide</title>
+<style>
+body{font-family:system-ui,sans-serif;margin:0}body>:first-child{min-height:100vh;box-sizing:border-box}
+.w-col{display:flex;flex-direction:column}
+.w-frame{border:0}
+</style>
+</head>
+<body>
+<div class="w-col"><template data-w="1"></template><template data-w="2"></template><template data-w="3"></template><template data-w="4"></template><template data-w="5"></template><template data-w="6"></template></div>
+<script>
+const $R = (() => {
+  let cur = null, owner = null, depth = 0, flushing = false;
+  const queue = new Set();
+  const sig = v => ({ v, subs: new Set() });
+  const get = s => { if (cur) { s.subs.add(cur); cur.deps.add(s) } return s.v };
+  const set = (s, v) => { if (s.v !== v) { s.v = v; for (const e of s.subs) queue.add(e); if (!depth) flush() } };
+  function flush() {
+    if (flushing) return;
+    flushing = true;
+    let n = 0;
+    try {
+      while (queue.size) {
+        if (++n > 1e5) { queue.clear(); throw new Error("wisp: reactive update loop") }
+        const [e] = queue; queue.delete(e); run(e);
+      }
+    } finally { flushing = false }
+  }
+  const batch = f => { depth++; try { return f() } finally { if (!--depth) flush() } };
+  function clean(e) { for (const s of e.deps) s.subs.delete(e); e.deps.clear(); for (const d of e.owned.splice(0)) d() }
+  function run(e) { if (e.dead) return; clean(e); const pc = cur, po = owner; cur = owner = e; try { e.fn() } finally { cur = pc; owner = po } }
+  const onDispose = d => { if (owner) owner.owned.push(d) };
+  function effect(fn) { const e = { fn, deps: new Set(), owned: [], dead: false }; onDispose(() => { e.dead = true; clean(e) }); run(e) }
+  function root(fn) { const o = { owned: [] }, pc = cur, po = owner; cur = null; owner = o; try { fn() } finally { cur = pc; owner = po } return () => { for (const d of o.owned.splice(0)) d() } }
+  const untrack = fn => { const pc = cur; cur = null; try { return fn() } finally { cur = pc } };
+  function el(p, tag, cls) { const e = document.createElement(tag); if (cls) e.className = cls; p.append(e); return e }
+  const txt = (e, f) => effect(() => { e.textContent = f() });
+  const prop = (e, k, f) => effect(() => { const v = f(); if (e[k] !== v) e[k] = v });
+  const css = (e, k, f) => effect(() => e.style.setProperty(k, f()));
+  const on = (e, ev, f) => e.addEventListener(ev, x => batch(() => f(x)));
+  const hover = (e, f) => { on(e, "mouseenter", () => f(true)); on(e, "mouseleave", () => f(false)) };
+  const enter = (e, f) => e.addEventListener("keydown", x => { if (x.key === "Enter") batch(f) });
+  const combo = x => (x.ctrlKey || x.metaKey ? "ctrl+" : "") + (x.altKey ? "alt+" : "") + (x.shiftKey ? "shift+" : "") + (x.key === " " ? "space" : x.key.toLowerCase());
+  const key = (e, k, f) => e.addEventListener("keydown", x => { if (combo(x) === k) { x.preventDefault(); batch(f) } });
+  const after = (ms, f) => setTimeout(() => batch(f), ms);
+  function message(e, f) { const h = x => { if (x.source === e.contentWindow && typeof x.data === "string") batch(() => f(x.data)) }; addEventListener("message", h); onDispose(() => removeEventListener("message", h)) }
+  function ext(e, w, props) {
+    let inst = null;
+    effect(() => { const v = {}; for (const k in props) v[k] = props[k](); untrack(() => { if (!inst) inst = w(e, v) || {}; else if (inst.update) inst.update(v) }) });
+    onDispose(() => inst && inst.destroy && inst.destroy());
+  }
+  function bind(e, s) { effect(() => { const v = get(s); if (e.value !== v) e.value = v }); on(e, "input", () => set(s, e.value)) }
+  function show(p, c, a, b) {
+    const s = document.createComment(""), t = document.createComment("");
+    p.append(s, t);
+    let d = null, last;
+    onDispose(() => d && d());
+    effect(() => {
+      const v = !!c();
+      if (v === last) return;
+      last = v;
+      untrack(() => {
+        if (d) d();
+        d = null;
+        while (s.nextSibling !== t) s.nextSibling.remove();
+        const br = v ? a : b;
+        if (br) { const f = document.createDocumentFragment(); d = root(() => br(f)); t.parentNode.insertBefore(f, t) }
+      });
+    });
+  }
+  function at(n, build) { const t = document.querySelector('template[data-w="' + n + '"]'); const f = document.createDocumentFragment(); build(f); t.replaceWith(f) }
+  const theme = n => { document.documentElement.dataset.theme = n };
+  const px = v => v + "px";
+  const box = v => (Array.isArray(v) ? v : [v]).map(px).join(" ");
+  const map = o => Object.assign(Object.create(null), o);
+  const num = s => { const n = Number(s); return Number.isFinite(n) ? n : 0 };
+  const int = s => Math.trunc(num(s));
+  return { sig, get, set, batch, effect, root, untrack, onDispose, el, txt, prop, css, on, hover, enter, key, after, message, ext, bind, show, at, theme, px, box, map, num, int };
+})();
+(() => {
+  const P = new WeakMap(), RAW = new WeakMap(), V = new WeakMap();
+  const obj = v => v !== null && typeof v === "object";
+  const ver = t => { let s = V.get(t); if (!s) V.set(t, s = $R.sig(0)); return s };
+  const touch = t => $R.get(ver(t));
+  const bump = t => { const s = ver(t); $R.set(s, s.v + 1) };
+  const H = {
+    get(t, k, r) { touch(t); const v = Reflect.get(t, k, r); return obj(v) ? wrap(v) : v },
+    has(t, k) { touch(t); return Reflect.has(t, k) },
+    ownKeys(t) { touch(t); return Reflect.ownKeys(t) },
+    set(t, k, v, r) { const ok = Reflect.set(t, k, RAW.get(v) || v, r); bump(t); return ok },
+    deleteProperty(t, k) { const ok = Reflect.deleteProperty(t, k); bump(t); return ok },
+  };
+  function wrap(v) {
+    if (!obj(v) || RAW.has(v)) return v;
+    let p = P.get(v);
+    if (!p) { p = new Proxy(v, H); P.set(v, p); RAW.set(p, v) }
+    return p;
+  }
+  $R.reactive = wrap;
+})();
+$R.each = (p, list, key, row) => {
+  const end = document.createComment("");
+  p.append(end);
+  let rows = new Map();
+  $R.onDispose(() => { for (const r of rows.values()) r.d() });
+  const drop = r => { r.d(); let n = r.a; while (n !== r.b) { const x = n.nextSibling; n.remove(); n = x } r.b.remove() };
+  $R.effect(() => {
+    const items = [...list()];
+    $R.untrack(() => {
+      const uniq = !key && new Set(items).size === items.length;
+      const next = new Map(), order = [];
+      items.forEach((it, i) => {
+        let k = key ? key($R.sig(it)) : (it !== null && typeof it === "object") || uniq ? it : i;
+        if (next.has(k)) { console.error("wisp: two items in a for loop have the same key", k); k = Symbol() }
+        let r = rows.get(k);
+        if (r) { rows.delete(k); $R.set(r.s, it) }
+        else {
+          r = { s: $R.sig(it), a: document.createComment(""), b: document.createComment(""), f: document.createDocumentFragment() };
+          r.f.append(r.a);
+          r.d = $R.root(() => row(r.f, r.s));
+          r.f.append(r.b);
+        }
+        next.set(k, r);
+        order.push(r);
+      });
+      for (const r of rows.values()) drop(r);
+      rows = next;
+      let ref = end;
+      for (let i = order.length - 1; i >= 0; i--) {
+        const r = order[i];
+        if (r.f) { end.parentNode.insertBefore(r.f, ref); r.f = null }
+        else if (r.b.nextSibling !== ref) {
+          const f = document.createDocumentFragment();
+          let n = r.a;
+          while (n !== r.b) { const x = n.nextSibling; f.append(n); n = x }
+          f.append(r.b);
+          end.parentNode.insertBefore(f, ref);
+        }
+        ref = r.a;
+      }
+    });
+  });
+};
+const $S = {
+  save: (k, v) => { try { localStorage.setItem("wisp:" + k, JSON.stringify(v)) } catch (e) { console.error("wisp: save failed", e) } },
+  load: (k, d) => { try { const s = localStorage.getItem("wisp:" + k); return s === null ? d : JSON.parse(s, (_, v) => v && typeof v === "object" && !Array.isArray(v) ? Object.assign(Object.create(null), v) : v) } catch (e) { return d } },
+};
+const $F = (() => {
+  const T = new Uint32Array(256).map((_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1; return n >>> 0 });
+  const crc = b => { let c = ~0; for (const x of b) c = T[(c ^ x) & 255] ^ (c >>> 8); return ~c >>> 0 };
+  function download(name, data) {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(data instanceof Blob ? data : new Blob([data], { type: "text/plain" }));
+    a.download = name; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+  function zip(files) {
+    const enc = new TextEncoder(), parts = [], cd = [];
+    let off = 0, n = 0;
+    for (const path of Object.keys(files)) {
+      const name = enc.encode(path), data = enc.encode(files[path]), c = crc(data);
+      const h = new DataView(new ArrayBuffer(30)), d = new DataView(new ArrayBuffer(46));
+      h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x800, true); h.setUint16(12, 0x21, true);
+      h.setUint32(14, c, true); h.setUint32(18, data.length, true); h.setUint32(22, data.length, true); h.setUint16(26, name.length, true);
+      d.setUint32(0, 0x02014b50, true); d.setUint16(4, 20, true); d.setUint16(6, 20, true); d.setUint16(8, 0x800, true); d.setUint16(14, 0x21, true);
+      d.setUint32(16, c, true); d.setUint32(20, data.length, true); d.setUint32(24, data.length, true); d.setUint16(28, name.length, true); d.setUint32(42, off, true);
+      parts.push(new Uint8Array(h.buffer), name, data); cd.push(new Uint8Array(d.buffer), name);
+      off += 30 + name.length + data.length; n++;
+    }
+    const e = new DataView(new ArrayBuffer(22));
+    e.setUint32(0, 0x06054b50, true); e.setUint16(8, n, true); e.setUint16(10, n, true);
+    e.setUint32(12, cd.reduce((s, p) => s + p.length, 0), true); e.setUint32(16, off, true);
+    return new Blob([...parts, ...cd, new Uint8Array(e.buffer)], { type: "application/zip" });
+  }
+  async function unzip(buf, keep) {
+    const v = new DataView(buf), u = new Uint8Array(buf), dec = new TextDecoder(), out = {};
+    let e = buf.byteLength - 22;
+    while (e >= 0 && v.getUint32(e, true) !== 0x06054b50) e--;
+    if (e < 0) throw new Error("not a zip file");
+    let p = v.getUint32(e + 16, true);
+    for (let i = v.getUint16(e + 10, true); i > 0; i--) {
+      if (v.getUint32(p, true) !== 0x02014b50) throw new Error("damaged zip file");
+      const m = v.getUint16(p + 10, true), size = v.getUint32(p + 20, true), lo = v.getUint32(p + 42, true), nl = v.getUint16(p + 28, true);
+      const name = dec.decode(u.subarray(p + 46, p + 46 + nl)).replace(/\\/g, "/").replace(/^\/+/, "");
+      p += 46 + nl + v.getUint16(p + 30, true) + v.getUint16(p + 32, true);
+      if (name.endsWith("/") || name.split("/").includes("..") || !keep(name)) continue;
+      const s = lo + 30 + v.getUint16(lo + 26, true) + v.getUint16(lo + 28, true);
+      let d = u.subarray(s, s + size);
+      if (m === 8) d = new Uint8Array(await new Response(new Blob([d]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).arrayBuffer());
+      else if (m !== 0) throw new Error(name + ": unsupported compression");
+      out[name] = dec.decode(d);
+    }
+    const ks = Object.keys(out), top = ks.length && ks[0].split("/")[0] + "/";
+    return ks.length > 1 && ks.every(k => k.startsWith(top)) ? Object.fromEntries(ks.map(k => [k.slice(top.length), out[k]])) : out;
+  }
+  function pick(accept, done) {
+    const exts = accept.split(",").map(s => s.trim().toLowerCase()).filter(s => s && s !== ".zip");
+    const keep = n => !exts.length || exts.some(x => n.toLowerCase().endsWith(x));
+    const inp = document.createElement("input");
+    inp.type = "file"; inp.multiple = true; inp.accept = accept;
+    inp.onchange = async () => {
+      const got = Object.create(null);
+      try {
+        for (const f of inp.files) {
+          if (f.name.toLowerCase().endsWith(".zip")) Object.assign(got, await unzip(await f.arrayBuffer(), keep));
+          else got[f.name] = await f.text();
+        }
+      } catch (e) { console.error("wisp: " + e.message) }
+      $R.batch(() => done(got));
+    };
+    inp.click();
+  }
+  return { download, downloadZip: (name, files) => download(name, zip(files)), pick, zip, unzip };
+})();
+const $W = (() => {
+  // The compiler (wispc.wasm, next to the page) runs in a worker so builds never block typing.
+  const src = `let w;const r=fetch(self.name).then(x=>x.arrayBuffer()).then(b=>WebAssembly.instantiate(b,{})).then(i=>w=i.instance.exports);
+const E=new TextEncoder(),D=new TextDecoder();
+onmessage=async({data:[id,op,entry,files]})=>{try{await r;const q=E.encode([entry,...Object.entries(files).flat()].join("\\0"));
+const p=w.wisp_alloc(q.length);new Uint8Array(w.memory.buffer,p,q.length).set(q);w.wisp_run(op,p,q.length);w.wisp_free(p,q.length);
+postMessage([id,JSON.parse(D.decode(new Uint8Array(w.memory.buffer,w.wisp_result_ptr(),w.wisp_result_len())))])}
+catch(e){postMessage([id,{ok:false,out:"",crashed:true,diags:[{file:entry,line:1,col:1,len:1,msg:"compiler error: "+e.message,note:null}]}]);close()}}`;
+  const url = URL.createObjectURL(new Blob([src], { type: "text/javascript" }));
+  const waiting = new Map();
+  let worker = null, seq = 0;
+  function start() {
+    worker = new Worker(url, { name: new URL("wispc.wasm", document.baseURI).href });
+    worker.onmessage = ({ data: [id, r] }) => {
+      if (r.crashed) worker = null;
+      const done = waiting.get(id);
+      waiting.delete(id);
+      const ps = r.diags.map(d => ({ file: d.file, line: d.line, col: d.col, len: d.len, msg: d.msg, note: d.note || "" }));
+      if (done) $R.batch(() => done(r.ok ? r.out : "", ps));
+    };
+  }
+  function run(op, entry, files, done) {
+    if (!worker) start();
+    waiting.set(++seq, done);
+    worker.postMessage([seq, op, entry, JSON.parse(JSON.stringify(files))]);
+  }
+  return { build: (entry, files, done) => run(0, entry, files, done), fmt: (source, done) => run(2, "fmt.wsp", { "fmt.wsp": source }, done) };
+})();
+function Ide$0($parent, $p, $kids) {
+  const $root = $parent;
+  function done(html, ps) {
+    $R.set(built, html);
+    $R.set(problems, $R.reactive(ps));
+  }
+  function merge(got) {
+    for (const k of Object.keys(got)) {
+      $R.get(files)[k] = got[k];
+    }
+  }
+  const files = $R.sig($R.reactive($S.load("project", $R.map({"main": "widget A"}))));
+  const problems = $R.sig($R.reactive([]));
+  const built = $R.sig("");
+  const log = $R.sig($R.reactive([]));
+  $R.at(1, ($f) => {
+    const $e1 = $R.el($f, "button", "");
+    $e1.textContent = "build";
+    $R.on($e1, "click", () => {
+      $S.save("project", $R.get(files));
+      $W.build("main", $R.get(files), ((html, ps) => done(html, ps)));
+    });
+  });
+  $R.at(2, ($f) => {
+    const $e2 = $R.el($f, "button", "");
+    $e2.textContent = "format";
+    $R.on($e2, "click", () => {
+      $W.fmt($R.get(files)["main"], ((out, ps) => done(out, ps)));
+    });
+  });
+  $R.at(3, ($f) => {
+    const $e3 = $R.el($f, "button", "");
+    $e3.textContent = "export";
+    $R.on($e3, "click", () => {
+      $F.download("index.html", $R.get(built));
+      $F.downloadZip("project.zip", $R.get(files));
+    });
+  });
+  $R.at(4, ($f) => {
+    const $e4 = $R.el($f, "button", "");
+    $e4.textContent = "import";
+    $R.on($e4, "click", () => {
+      $F.pick(".wsp,.zip", ((got) => merge(got)));
+    });
+  });
+  $R.at(5, ($f) => {
+    $R.each($f, () => $R.get(problems), null, ($f, p) => {
+      const $e5 = $R.el($f, "span", "");
+      $R.txt($e5, () => ("" + ($R.get(p).file) + ":" + ($R.get(p).line) + ":" + ($R.get(p).col) + " " + ($R.get(p).msg)));
+    });
+  });
+  $R.at(6, ($f) => {
+    const $e6 = $R.el($f, "iframe", "w-frame");
+    $e6.sandbox = "allow-scripts";
+    $R.prop($e6, "srcdoc", () => $R.get(built).split("\u003chead>").join("\u003chead>\u003cbase target=_blank>"));
+    $R.message($e6, (m) => {
+      $R.get(log).push(m);
+    });
+  });
+}
+Ide$0(null, {}, null);
+</script>
+</body>
+</html>

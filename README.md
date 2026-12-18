@@ -66,6 +66,17 @@ cargo build --release
 Examples are in [examples/](examples/): `hello`, `counter` (lists, `show`/`else`, imports, styles), `todos` (classes, `for`, `bind`), `themes` (runtime theme switch), `shapes` (inheritance), `layout` (maps, `@children`, `stack`). `examples/counter` is the two-file
 program from section 14 of the spec.
 
+## The compiler in the browser
+
+`wispc-wasm/` wraps the compiler for `wasm32-unknown-unknown` with plain `extern "C"` functions (standard library only).
+`wisp_build` and `wisp_fmt` load it as `wispc.wasm` next to the page:
+
+```
+cd wispc-wasm
+cargo build --release
+cp target/wasm32-unknown-unknown/release/wispc_wasm.wasm path/to/app/wispc.wasm
+```
+
 ## Tests
 
 ```
@@ -117,7 +128,7 @@ CSS, JS).
 - **Maps** have `int` or `string` keys. Map literals use names as keys, so they
   are `map<string, V>`.
 - **Built-in methods:**
-  - strings: `length`, `upper()`, `lower()`, `trim()`, `contains(s)`
+  - strings: `length`, `upper()`, `lower()`, `trim()`, `contains(s)`, `replace(a, b)`
   - lists: `length`, `push`, `pop`, `insert`, `remove_at`, `clear`, `contains`, `index_of`
   - maps: `length`, `has`, `remove`, `keys()`, `values()`
 - **Function calls take positional arguments only.** Named arguments are for `@`

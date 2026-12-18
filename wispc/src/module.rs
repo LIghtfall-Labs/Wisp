@@ -21,7 +21,18 @@ pub struct Program {
 }
 
 pub fn load(entry: &Path) -> Result<Program, (SourceMap, Vec<Diag>)> {
+    load_with(entry, None)
+}
+
+/// Like `load`, but files come from `read` (path -> text) instead of the disk.
+/// Paths are `/`-separated and normalised, e.g. `lib/card.wsp`. Used by the browser build.
+pub fn load_vfs(entry: &str, read: &dyn Fn(&str) -> Option<String>) -> Result<Program, (SourceMap, Vec<Diag>)> {
+    load_with(Path::new(entry), Some(read))
+}
+
+fn load_with(entry: &Path, vfs: Option<&dyn Fn(&str) -> Option<String>>) -> Result<Program, (SourceMap, Vec<Diag>)> {
     let mut l = Loader {
+        vfs,
         files: vec![],
         src: SourceMap::default(),
         order: vec![],
@@ -56,7 +67,8 @@ pub fn from_source(path: &str, text: &str) -> Result<Program, (SourceMap, Vec<Di
     }
 }
 
-struct Loader {
+struct Loader<'a> {
+    vfs: Option<&'a dyn Fn(&str) -> Option<String>>,
     files: Vec<File>,
     src: SourceMap,
     order: Vec<usize>,
@@ -67,7 +79,7 @@ struct Loader {
     diags: Vec<Diag>,
 }
 
-impl Loader {
+impl Loader<'_> {
     fn fail(&mut self, from: Option<Span>, msg: String) -> Option<usize> {
         let span = from.unwrap_or(Span { file: NO_FILE, ..Span::default() });
         self.diags.push(err(span, msg));
@@ -75,8 +87,12 @@ impl Loader {
     }
 
     fn visit(&mut self, path: &Path, display: String, from: Option<Span>) -> Option<usize> {
-        let Ok(key) = fs::canonicalize(path) else {
-            return self.fail(from, format!("cannot find `{display}`"));
+        let key = match self.vfs {
+            Some(_) => PathBuf::from(&display),
+            None => match fs::canonicalize(path) {
+                Ok(k) => k,
+                Err(_) => return self.fail(from, format!("cannot find `{display}`")),
+            },
         };
         if let Some(pos) = self.stack.iter().position(|(k, _)| *k == key) {
             let mut chain: Vec<&str> = self.stack[pos..].iter().map(|(_, d)| d.as_str()).collect();
@@ -87,7 +103,11 @@ impl Loader {
         if let Some(&i) = self.keys.get(&key) {
             return Some(i);
         }
-        let Ok(text) = fs::read_to_string(path) else {
+        let text = match self.vfs {
+            Some(read) => read(&display),
+            None => fs::read_to_string(path).ok(),
+        };
+        let Some(text) = text else {
             return self.fail(from, format!("cannot read `{display}`"));
         };
         let fi = self.src.add(display.clone(), text.clone()) as usize;

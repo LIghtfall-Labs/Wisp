@@ -11,6 +11,8 @@
 
 ## Known limits
 
+- [ ] A line ending in `>` continues onto the next line, so `fn f() -> map<string,string>` swallows the function body. The layout pass cannot tell a closing type bracket from greater-than.
+
 - [ ] The runtime core grew by about 600 bytes for `key`, `after` and `ext`. It is included whole whenever a page has state. Split it if size matters.
 - [ ] `key` clauses listen on their widget, so a page-wide shortcut fires only while focus is inside it.
 
