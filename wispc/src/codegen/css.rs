@@ -32,7 +32,7 @@ impl Css {
     }
 
     pub fn render(&self, theme: &str) -> String {
-        let mut out = String::from("body{font-family:system-ui,sans-serif}\n");
+        let mut out = String::from("body{font-family:system-ui,sans-serif;margin:0}body>:first-child{min-height:100vh;box-sizing:border-box}\n");
         out += theme;
         for b in &self.base {
             out += match *b {

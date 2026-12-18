@@ -1,0 +1,102 @@
+// A visual showcase: three themes, cards, avatars, progress bars, overlapping shapes.
+theme
+  bg: #f5f3ff
+  card: #ffffff
+  text: #1e1b4b
+  muted: #6b7280
+  accent: #7c3aed
+  accent2: #ec4899
+  soft: #ede9fe
+  gap: 16
+
+theme dark
+  bg: #0f0d1a
+  card: #1b1830
+  text: #f5f3ff
+  muted: #9ca3af
+  accent: #a78bfa
+  accent2: #f472b6
+  soft: #2a2548
+
+theme sunset
+  bg: #fff7ed
+  card: #ffffff
+  text: #431407
+  muted: #9a3412
+  accent: #ea580c
+  accent2: #e11d48
+  soft: #ffedd5
+
+widget Showcase
+  var progress: int = 40
+  var liked: bool = false
+
+  @column padding: 32, spacing: 24, bg: theme.bg, color: theme.text
+    // header
+    @row main_align: space_between, cross_align: center
+      @column spacing: 4
+        @text "Wisp Studio", size: 34, bold: true
+        @text "A tiny language, a tidy interface", color: theme.muted
+      @row spacing: 8
+        @button "Light"
+          click
+            use_theme("base")
+        @button "Dark"
+          click
+            use_theme("dark")
+        @button "Sunset"
+          click
+            use_theme("sunset")
+
+    // stat cards
+    @row spacing: 16
+      @column flex: 1, padding: 20, spacing: 6, bg: theme.accent, radius: 20
+        @text "Revenue", color: #ffffff, opacity: 0.8
+        @text "$48.2k", size: 32, bold: true, color: #ffffff
+        @text "+12% this week", color: #ffffff, opacity: 0.8
+      @column flex: 1, padding: 20, spacing: 6, bg: theme.accent2, radius: 20
+        @text "Users", color: #ffffff, opacity: 0.8
+        @text "9,310", size: 32, bold: true, color: #ffffff
+        @text "+340 today", color: #ffffff, opacity: 0.8
+      @column flex: 1, padding: 20, spacing: 6, bg: theme.card, radius: 20
+        @text "Uptime", color: theme.muted
+        @text "99.98%", size: 32, bold: true
+        @text "all systems normal", color: theme.muted
+
+    // profile + progress
+    @row spacing: 16
+      @column flex: 1, padding: 24, spacing: 16, bg: theme.card, radius: 20
+        @text "Team", size: 20, bold: true
+        @stack width: 150, height: 48
+          @row width: 48, height: 48, radius: 24, bg: theme.accent, alignment: center, x: 0, y: 0
+            @text "A", color: #ffffff, bold: true
+          @row width: 48, height: 48, radius: 24, bg: theme.accent2, alignment: center, x: 32, y: 0
+            @text "B", color: #ffffff, bold: true
+          @row width: 48, height: 48, radius: 24, bg: orange, alignment: center, x: 64, y: 0
+            @text "C", color: #ffffff, bold: true
+          @row width: 48, height: 48, radius: 24, bg: theme.soft, alignment: center, x: 96, y: 0
+            @text "+4", color: theme.accent, bold: true
+        @button liked ? "♥ Liked" : "♡ Like"
+          click
+            liked = not liked
+      @column flex: 2, padding: 24, spacing: 12, bg: theme.card, radius: 20
+        @text "Launch progress: $progress%", size: 20, bold: true
+        @row width: 400, height: 16, bg: theme.soft, radius: 8
+          @row width: progress * 4, height: 16, bg: theme.accent, radius: 8
+        @row spacing: 8
+          @button "-10"
+            click
+              progress = progress > 10 ? progress - 10 : 0
+          @button "+10"
+            click
+              progress = progress < 90 ? progress + 10 : 100
+        show progress >= 100
+          @text "Shipped! 🎉", color: theme.accent2, bold: true
+
+    // shape strip
+    @row spacing: 12, cross_align: center
+      @row width: 60, height: 60, radius: 30, bg: theme.accent
+      @row width: 60, height: 60, radius: 12, bg: theme.accent2, opacity: 0.8
+      @row width: 120, height: 60, radius: 30, bg: theme.soft
+      @row width: 60, height: 60, radius: 4, bg: orange, opacity: 0.6
+      @text "circles, pills, squares, opacity", color: theme.muted

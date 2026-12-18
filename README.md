@@ -5,6 +5,28 @@ the compiler turns a program into a single `.html` file. Parts that never change
 become plain HTML with no JavaScript. Reactive parts get a runtime of a few KB
 that updates only the DOM nodes that read the changed state.
 
+## Run it
+
+You need [Rust](https://rustup.rs). From the repo root:
+
+```
+.\run.cmd                 # Windows: the showcase example on port 8080
+.\run.cmd counter 3000    # pick an example and a port
+```
+
+Then open the address it prints and press Ctrl+C to stop. `run.cmd` builds the
+compiler on first use and does not need `cargo` or `wisp` on your PATH.
+
+On other systems, or to use `wisp` directly:
+
+```
+cd wispc && cargo build --release
+./target/release/wisp run ../examples/showcase/app.wsp --port 8080
+```
+
+Examples are in [examples/](examples). Other commands: `wisp build`, `check`,
+`fmt`, `new`.
+
 The language is described in [Wisp-Language-Spec.md](Wisp-Language-Spec.md). The
 grammar the parser implements is in [docs/grammar.md](docs/grammar.md).
 
