@@ -1,0 +1,108 @@
+# Wisp
+
+A small, statically typed language for web UIs. One `.wsp` file is one widget, and
+the compiler turns a program into a single `.html` file. Parts that never change
+become plain HTML with no JavaScript. Reactive parts get a runtime of a few KB
+that updates only the DOM nodes that read the changed state.
+
+The language is described in [Wisp-Language-Spec.md](Wisp-Language-Spec.md). The
+grammar the parser implements is in [docs/grammar.md](docs/grammar.md).
+
+```
+widget Counter(start: int = 0)
+  var n: int = start
+
+  @column spacing: 8
+    @text "count: $n", size: 20
+    @button "++"
+      click
+        n += 1
+    show n > 9
+      @text "double digits", color: orange
+```
+
+## Build and use
+
+The compiler is `wispc`, a Rust crate with no dependencies outside the standard
+library. Its binary is `wisp`.
+
+```
+cd wispc
+cargo build --release
+./target/release/wisp new hello          # starter project
+./target/release/wisp run hello/app.wsp  # http://127.0.0.1:8080, rebuilds on refresh
+```
+
+| Command | What it does |
+|---|---|
+| `wisp build app.wsp [-o dir]` | writes `dir/index.html` (default `dist/`) |
+| `wisp run app.wsp [--port n]` | serves the app and the files next to it on localhost; each page load rebuilds |
+| `wisp check app.wsp` | type-checks only |
+| `wisp fmt app.wsp [--check]` | re-indents to 2 spaces per block, trims trailing spaces |
+| `wisp new name` | creates `name/app.wsp` |
+
+Examples are in [examples/](examples/). `examples/counter` is the two-file
+program from section 14 of the spec.
+
+## Tests
+
+```
+cd wispc
+cargo test
+```
+
+- Unit tests for the lexer (indentation edge cases), the parser, the formatter
+  and CSS lowering.
+- `tests/golden/`: whole programs with snapshots of the generated HTML, or of the
+  expected error.
+- `tests/errors/`: one file per diagnostic, with its rendered message.
+- `tests/e2e/`: programs run in headless Edge or Chrome. Scripted clicks and typing
+  run, and the resulting DOM is compared with a snapshot. The test is skipped if no
+  Chromium-based browser is installed. Set `WISP_BROWSER` to point at one.
+
+After an intended output change, run `WISP_BLESS=1 cargo test` to rewrite the
+snapshots, then review the diff.
+
+## How the compiler works
+
+`lexer` (with the INDENT/DEDENT layout pass) → `parser` → `module` (imports,
+cycles, load order) → `resolve` (one widget per file, ids, `styles` rules) →
+`types` (scopes and types) → `reactive` (compile-time values) → `codegen` (HTML,
+CSS, JS).
+
+- **Static first.** The root widget is rendered at compile time. Each part that
+  depends on state becomes a `<template>` placeholder that the script fills on
+  load. Widgets whose whole view is known at compile time are inlined as HTML and
+  emit no JavaScript.
+- **Reactivity.** A `var` is a signal. Reads in the view subscribe the exact text
+  node, attribute or style they feed. Lists, maps and class instances held in a
+  `var` are wrapped in a deep proxy, so `items.push(x)`, `user.name = "Sam"` and
+  changes made through aliases all update the page.
+- **Tree shaking.** Only widgets and helpers the script reaches are emitted. The
+  proxy is emitted only when a program has a reactive list, map or object, and the
+  list runtime only when it has a view `for`.
+
+## Where this implementation narrows or interprets the spec
+
+- **Ids become classes.** `id: box` lowers to `class="box_2f9a"`, not
+  `id="box"`. A widget used twice would otherwise put the same HTML id on the page
+  twice. Rules from the `styles` block apply the same way.
+- **Reactive parts are built by the script** at their placeholders. Their first
+  render is not pre-rendered as HTML.
+- **Theme tokens** can only be used directly as a property value (`bg: theme.primary`),
+  not inside larger expressions. Tokens must be colors or numbers.
+- **`**` always gives a `float`**, like `/`.
+- **Maps** have `int` or `string` keys. Map literals use names as keys, so they
+  are `map<string, V>`.
+- **Built-in methods:**
+  - strings: `length`, `upper()`, `lower()`, `trim()`, `contains(s)`
+  - lists: `length`, `push`, `pop`, `insert`, `remove_at`, `clear`, `contains`, `index_of`
+  - maps: `length`, `has`, `remove`, `keys()`, `values()`
+- **Function calls take positional arguments only.** Named arguments are for `@`
+  invocations. The spec's dotted `@` targets are not supported.
+- **Base properties on a user widget**, such as `@Card padding: 8`, wrap it in a
+  `div`. If only `color` or event clauses are given, the wrapper is
+  `display: contents` and does not affect layout.
+- **`int("42")` and `float("4.2")`** also convert strings. Invalid text gives `0`.
+- **`wisp run`** rebuilds when the page is requested, rather than watching files.
+- **`wisp fmt`** only fixes indentation and whitespace. It does not reflow code.

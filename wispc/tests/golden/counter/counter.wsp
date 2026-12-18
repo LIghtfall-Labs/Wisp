@@ -1,0 +1,31 @@
+theme
+  primary: #16a34a
+
+widget Counter(start: int = 0)
+  var n: int = start
+  var history: list<int> = []
+
+  @column spacing: theme.gap, id: box
+    @text "count: $n", id: label
+    @button "++", id: inc
+      click
+        history.push(n)
+        n += 1
+    show n > 9
+      @text "double digits", color: orange
+    else
+      @text "keep going"
+    @text "presses: ${history.length}"
+
+styles
+  box
+    bg: theme.surface
+    padding: 16
+    radius: theme.gap
+  label
+    size: 20
+    color: theme.text
+  inc
+    bg: theme.primary
+    color: white
+    radius: 4

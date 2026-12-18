@@ -1,0 +1,2 @@
+widget Badge(text: string = "")
+  @text "[$text]"

@@ -1,0 +1,5 @@
+error: `text` has no property `colr`
+ --> tests/errors/unknown_prop.wsp:2:15
+  |
+2 |   @text "hi", colr: red
+  |               ^^^^

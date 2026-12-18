@@ -1,0 +1,24 @@
+<div class="w-col c0">
+<span class="size_c827">map size 2</span>
+<button>add bob</button>
+<span>keys: 2, bob: true</span>
+<input placeholder="type">
+<span>hover me: true</span>
+<button>grow</button>
+<span>area 25 square</span>
+<div class="w-stack c1">
+<span class="w-abs c2" style="left: 30px;">moving</span>
+</div>
+<div class="w-c t_2572">
+<div class="w-col c3">
+<button>open panel</button>
+</div>
+</div>
+<span>[dynamic]</span>
+<span>has bob</span>
+<span>HI</span>
+</div>
+<pre id="log">half of 7 is 3.5, int: 3, neg: -3
+STATIC FN!
+theme: dark
+left: 30px</pre>

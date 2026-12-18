@@ -1,0 +1,11 @@
+const btn = t => [...document.querySelectorAll("button")].find(b => b.textContent.startsWith(t));
+btn("add bob").click();
+const inp = document.querySelector('input[placeholder="type"]');
+inp.value = "hi";
+inp.dispatchEvent(new Event("input"));
+const hov = [...document.querySelectorAll("span")].find(s => s.textContent.startsWith("hover"));
+hov.dispatchEvent(new MouseEvent("mouseenter"));
+btn("grow").click();
+btn("close panel").click();
+console.log("theme: " + document.documentElement.dataset.theme);
+console.log("left: " + [...document.querySelectorAll("span")].find(s => s.textContent === "moving").style.left);

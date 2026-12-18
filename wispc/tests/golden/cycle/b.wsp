@@ -1,0 +1,4 @@
+import "./app.wsp"
+
+widget B
+  @text "b"

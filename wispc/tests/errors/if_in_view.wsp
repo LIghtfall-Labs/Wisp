@@ -1,0 +1,4 @@
+widget A
+  var b: bool = true
+  if b
+    @text "x"

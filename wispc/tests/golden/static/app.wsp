@@ -1,0 +1,29 @@
+import "./card.wsp"
+
+theme
+  accent: #e11d48
+  gap: 12
+
+const title = "Static page"
+const debug = false
+
+widget Page
+  @column padding: [16, 24], spacing: theme.gap
+    @text title, size: 24, bold: true, id: heading
+    @Card "First", note: "cards are widgets"
+      @text "a child passed to the card"
+    @Card "Second"
+    show debug
+      @text "never emitted"
+    hide debug
+      @text "shown at compile time"
+    @row spacing: 8, main_align: space_between
+      @link "Wisp", href: "https://example.com"
+      @image "logo.png", alt: "logo", width: 32, height: 32
+    @stack width: 200, height: 100, bg: #eeeeee
+      @text "back"
+      @text "corner", right: 8, bottom: 8, color: theme.accent
+
+styles
+  heading
+    color: theme.accent

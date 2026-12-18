@@ -1,0 +1,4 @@
+widget A
+  @button "b"
+    change v
+      print v

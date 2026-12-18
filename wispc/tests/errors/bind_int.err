@@ -1,0 +1,6 @@
+error: `bind` works only with `string` vars, not `int`
+ --> tests/errors/bind_int.wsp:3:16
+  |
+3 |   @input bind: n
+  |                ^
+note: use `value:` and a `change` clause to convert

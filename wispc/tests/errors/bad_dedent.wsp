@@ -1,0 +1,4 @@
+widget A
+    @column
+      @text "x"
+  @text "y"

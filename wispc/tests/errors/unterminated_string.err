@@ -1,0 +1,6 @@
+error: string is never closed
+ --> tests/errors/unterminated_string.wsp:2:9
+  |
+2 |   @text "abc
+  |         ^
+note: add a closing " on the same line

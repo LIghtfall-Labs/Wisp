@@ -1,0 +1,6 @@
+error: cannot assign to `n`
+ --> tests/errors/assign_param.wsp:4:7
+  |
+4 |       n = 1
+  |       ^
+note: widget parameters are read-only inputs; copy one into a `var` to change it

@@ -1,0 +1,5 @@
+theme
+  gap: 8
+
+widget A
+  @text "${theme.gap}"

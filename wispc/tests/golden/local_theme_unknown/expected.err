@@ -1,0 +1,12 @@
+error: token `primary` is `color` in the app theme, not `int`
+ --> tests/golden/local_theme_unknown/panel.wsp:2:12
+  |
+2 |   primary: 4
+  |            ^
+
+error: the app theme has no token `accent`
+ --> tests/golden/local_theme_unknown/panel.wsp:3:3
+  |
+3 |   accent: #ff0000
+  |   ^^^^^^
+note: local themes can only override tokens declared in the entry file's theme

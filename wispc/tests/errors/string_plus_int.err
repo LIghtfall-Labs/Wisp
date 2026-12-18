@@ -1,0 +1,6 @@
+error: `+` cannot join `string` and `int`
+ --> tests/errors/string_plus_int.wsp:3:9
+  |
+3 |   @text "n" + n
+  |         ^^^^^^^
+note: use interpolation: "${a}${b}"

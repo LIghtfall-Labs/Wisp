@@ -1,0 +1,4 @@
+import "./nope.wsp"
+
+widget App
+  @text "x"

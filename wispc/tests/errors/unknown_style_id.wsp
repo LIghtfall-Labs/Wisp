@@ -1,0 +1,6 @@
+widget A
+  @text "a", id: title
+
+styles
+  titel
+    size: 20

@@ -1,0 +1,6 @@
+error: `x` only works on a direct child of a `stack`
+ --> tests/errors/xy_outside_stack.wsp:3:16
+  |
+3 |     @text "x", x: 10
+  |                ^
+note: use padding or margin elsewhere

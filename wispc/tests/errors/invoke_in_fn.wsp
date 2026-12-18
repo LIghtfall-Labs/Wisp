@@ -1,0 +1,4 @@
+widget A
+  fn f()
+    @text "x"
+  @text "y"

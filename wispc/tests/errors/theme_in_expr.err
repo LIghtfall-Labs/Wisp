@@ -1,0 +1,6 @@
+error: theme tokens can only be used directly as a property value
+ --> tests/errors/theme_in_expr.wsp:5:12
+  |
+5 |   @text "${theme.gap}"
+  |            ^^^^^^^^^
+note: for example `bg: theme.primary`

@@ -1,0 +1,61 @@
+import "./panel.wsp"
+import "./badge.wsp"
+
+theme
+  primary: #4f46e5
+
+theme dark
+  primary: #a5b4fc
+
+const base = 10
+
+print "half of 7 is ${7 / 2}, int: ${int(7 / 2)}, neg: ${int(-7 / 2)}"
+print Panel.shout("static fn")
+
+widget Features
+  var scores: map<string,int> = {ann: 3}
+  var log: list<string> = []
+  var hovered: bool = false
+  var left: int = 0
+  var shape: Shape = Square(2)
+  var label: widget = Badge
+
+  @column spacing: 4
+    @text "map size ${scores.length}", id: size
+    @button "add bob"
+      click
+        scores["bob"] = base + 1
+        log.push("bob" in scores ? "has bob" : "no bob")
+    @text "keys: ${scores.keys().length}, bob: ${scores.has("bob")}"
+    @input placeholder: "type"
+      change v
+        log.push(v.upper())
+    @text "hover me: $hovered"
+      hover h
+        hovered = h
+    @button "grow"
+      click
+        shape = Square(5)
+        left += 30
+        use_theme("dark")
+    @text "area ${shape.area()} ${shape.name}"
+    @stack width: 120, height: 40
+      @text "moving", x: left, y: 4
+    @Panel title: "panel"
+      @text "inside the panel"
+    @label text: "dynamic"
+    for entry in log
+      @text entry
+
+class Shape
+  var name: string = "shape"
+  fn area() -> float
+    return 0.0
+
+class Square extends Shape
+  var side: int
+  construct(side: int)
+    this.side = side
+    name = "square"
+  fn area() -> float
+    return float(side * side)

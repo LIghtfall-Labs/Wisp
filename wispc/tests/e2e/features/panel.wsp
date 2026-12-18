@@ -1,0 +1,18 @@
+theme
+  primary: #16a34a
+
+theme dark
+  primary: #86efac
+
+widget Panel(title: string)
+  var open: bool = true
+
+  @column bg: theme.primary, padding: 4
+    @button open ? "close $title" : "open $title"
+      click
+        open = not open
+    show open
+      @children
+
+  static fn shout(s: string) -> string
+    return s.upper() + "!"

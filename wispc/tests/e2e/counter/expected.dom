@@ -1,0 +1,23 @@
+<div class="w-col c0">
+<span class="title_ad88 c1">Wisp demo</span>
+<input placeholder="your name">
+<span>hello, Sam</span>
+<div class="w-c t_9dc3">
+<div class="w-col box_9dc3 c2">
+<span class="label_9dc3">count: 10</span>
+<button class="inc_9dc3">++</button>
+<span class="c3">double digits</span>
+<span>presses: 10</span>
+</div>
+</div>
+<div class="w-c t_9dc3">
+<div class="w-col box_9dc3 c2">
+<span class="label_9dc3">count: 11</span>
+<button class="inc_9dc3">++</button>
+<span class="c3">double digits</span>
+<span>presses: 1</span>
+</div>
+</div>
+</div>
+<pre id="log">
+</pre>

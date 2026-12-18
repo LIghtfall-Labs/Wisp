@@ -1,0 +1,6 @@
+error: `/=` gives a `float`, which cannot be stored in an `int`
+ --> tests/errors/compound_div.wsp:5:7
+  |
+5 |       n /= 2
+  |       ^^^^^^
+note: `/` always gives a float; write `x = int(x / y)`

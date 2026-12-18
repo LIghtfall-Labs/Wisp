@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Page</title>
+<style>
+body{font-family:system-ui,sans-serif}
+:root{--accent:#e11d48;--gap:12}
+.t_e6e0{--accent:#2563eb}
+.w-abs{position:absolute}
+.w-c{display:contents}
+.w-col{display:flex;flex-direction:column}
+.w-row{display:flex;flex-direction:row}
+.w-stack{display:grid;grid-template:1fr/1fr;position:relative}.w-stack>:not(.w-abs){grid-area:1/1}
+.heading_b149{color:var(--accent)}
+.box_e6e0{margin:8px 0px}
+.c0{padding:16px 24px;gap:calc(var(--gap) * 1px)}
+.c1{font-size:24px;font-weight:bold}
+.c2{padding:12px;border-radius:8px;background:#f8fafc}
+.c3{font-weight:bold}
+.c4{font-size:12px}
+.c5{gap:8px;justify-content:space-between}
+.c6{width:200px;height:100px;background:#eeeeee}
+.c7{right:8px;bottom:8px;color:var(--accent)}
+</style>
+</head>
+<body>
+<div class="w-col c0"><span class="heading_b149 c1">Static page</span><div class="w-c t_e6e0"><div class="w-col box_e6e0 c2"><span class="c3">First</span><span class="c4">cards are widgets</span><span>a child passed to the card</span></div></div><div class="w-c t_e6e0"><div class="w-col box_e6e0 c2"><span class="c3">Second</span></div></div><span>shown at compile time</span><div class="w-row c5"><a href="https://example.com">Wisp</a><img src="logo.png" alt="logo" width="32" height="32"></div><div class="w-stack c6"><span>back</span><span class="w-abs c7">corner</span></div></div>
+</body>
+</html>

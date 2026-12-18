@@ -1,0 +1,12 @@
+[package]
+name = "wispc"
+version = "0.1.0"
+edition = "2021"
+description = "Compiler for the Wisp UI language"
+license = "MIT"
+
+[[bin]]
+name = "wisp"
+path = "src/main.rs"
+
+[dependencies]

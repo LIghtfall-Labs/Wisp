@@ -1,0 +1,6 @@
+error: `if` cannot contain @ invocations
+ --> tests/errors/if_in_view.wsp:3:3
+  |
+3 |   if b
+  |   ^^
+note: use `show cond` to display widgets conditionally, and put logic in a `fn`

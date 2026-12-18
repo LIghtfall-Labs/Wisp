@@ -1,0 +1,4 @@
+widget A(n: int = 0)
+  @button "b"
+    click
+      n = 1

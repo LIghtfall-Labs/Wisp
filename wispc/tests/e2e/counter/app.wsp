@@ -1,0 +1,26 @@
+import "./counter.wsp"
+
+theme
+  primary: #4f46e5
+  surface: #f4f4f8
+  text: #111111
+  gap: 8
+
+theme dark
+  surface: #1c1c24
+  text: #f2f2f2
+
+widget App
+  var name: string = ""
+
+  @column padding: 24, cross_align: center
+    @text "Wisp demo", size: 28, id: title
+    @input bind: name, placeholder: "your name"
+    show name != ""
+      @text "hello, $name"
+    @Counter
+    @Counter start: 10
+
+styles
+  title
+    color: theme.primary

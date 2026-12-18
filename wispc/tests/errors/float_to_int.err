@@ -1,0 +1,6 @@
+error: expected `int`, found `float`
+ --> tests/errors/float_to_int.wsp:5:11
+  |
+5 |       n = n / 2
+  |           ^^^^^
+note: convert with int(...), which truncates toward zero

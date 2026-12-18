@@ -1,0 +1,6 @@
+error: `middle` is not a valid `main_align`
+ --> tests/errors/bad_alignment.wsp:2:23
+  |
+2 |   @column main_align: middle
+  |                       ^^^^^^
+note: use one of: start, center, end, space_between, space_around, space_evenly

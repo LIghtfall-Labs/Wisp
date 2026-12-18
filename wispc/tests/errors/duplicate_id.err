@@ -1,0 +1,6 @@
+error: duplicate id `box`
+ --> tests/errors/duplicate_id.wsp:3:20
+  |
+3 |     @text "a", id: box
+  |                    ^^^
+note: first used at line 2

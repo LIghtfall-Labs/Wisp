@@ -1,0 +1,6 @@
+error: invalid color literal
+ --> tests/errors/bad_color.wsp:2:21
+  |
+2 |   @text "x", color: #12345
+  |                     ^^^^^^
+note: a color is `#` followed by 3, 6 or 8 hex digits, like #fff or #4f46e5

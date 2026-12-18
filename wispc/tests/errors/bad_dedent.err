@@ -1,0 +1,6 @@
+error: this line's indentation does not match any enclosing block
+ --> tests/errors/bad_dedent.wsp:4:3
+  |
+4 |   @text "y"
+  |   ^
+note: dedent to the exact column of an outer line

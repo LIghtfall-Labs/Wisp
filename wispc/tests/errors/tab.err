@@ -1,0 +1,6 @@
+error: tab character
+ --> tests/errors/tab.wsp:2:1
+  |
+2 | 	@text "x"
+  | ^
+note: Wisp indents with spaces only; replace the tab with spaces

@@ -1,0 +1,139 @@
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+
+const USAGE: &str = "usage: wisp <command> ...
+
+commands:
+  build <file.wsp> [-o <dir>]    compile to <dir>/index.html (default dir: dist)
+  run <file.wsp> [--port <n>]    serve on http://127.0.0.1:<n> (default 8080), rebuilding on refresh
+  check <file.wsp>               type-check only
+  fmt <file.wsp> [--check]       format the file in place (--check: only report)
+  new <name>                     create a starter project in folder <name>
+";
+
+fn main() -> ExitCode {
+    // The parser and checker recurse once per nesting level; give them room.
+    let worker = std::thread::Builder::new().stack_size(64 << 20).spawn(real_main);
+    worker.map(|h| h.join().unwrap_or(ExitCode::FAILURE)).unwrap_or(ExitCode::FAILURE)
+}
+
+fn real_main() -> ExitCode {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let Some((cmd, rest)) = args.split_first() else {
+        eprint!("{USAGE}");
+        return ExitCode::FAILURE;
+    };
+    let result = match cmd.as_str() {
+        "build" => build(rest),
+        "run" => run(rest),
+        "check" => check(rest),
+        "fmt" => fmt(rest),
+        "new" => new(rest),
+        "help" | "--help" | "-h" => {
+            print!("{USAGE}");
+            Ok(())
+        }
+        _ => Err(format!("unknown command `{cmd}`\n\n{USAGE}")),
+    };
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(msg) => {
+            eprintln!("{}", msg.trim_end());
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// The source file argument and the value of `flag`, if given.
+fn parse_args(rest: &[String], flag: &str) -> Result<(PathBuf, Option<String>), String> {
+    let mut file = None;
+    let mut value = None;
+    let mut it = rest.iter();
+    while let Some(a) = it.next() {
+        if a == flag {
+            value = Some(it.next().ok_or(format!("`{flag}` needs a value"))?.clone());
+        } else if a.starts_with('-') {
+            return Err(format!("unknown option `{a}`"));
+        } else if file.is_none() {
+            file = Some(PathBuf::from(a));
+        } else {
+            return Err(format!("unexpected argument `{a}`"));
+        }
+    }
+    Ok((file.ok_or(format!("missing source file\n\n{USAGE}"))?, value))
+}
+
+fn build(rest: &[String]) -> Result<(), String> {
+    let (file, out) = parse_args(rest, "-o")?;
+    let html = wispc::build_file(&file)?;
+    let dir = PathBuf::from(out.unwrap_or_else(|| "dist".into()));
+    fs::create_dir_all(&dir).map_err(|e| format!("cannot create `{}`: {e}", dir.display()))?;
+    let path = dir.join("index.html");
+    fs::write(&path, &html).map_err(|e| format!("cannot write `{}`: {e}", path.display()))?;
+    println!("wrote {} ({} bytes)", path.display(), html.len());
+    Ok(())
+}
+
+fn run(rest: &[String]) -> Result<(), String> {
+    let (file, port) = parse_args(rest, "--port")?;
+    let port = match port {
+        Some(p) => p.parse().map_err(|_| format!("bad port `{p}`"))?,
+        None => 8080,
+    };
+    wispc::build_file(&file)?;
+    wispc::serve::run(&file, port)
+}
+
+fn check(rest: &[String]) -> Result<(), String> {
+    let (file, _) = parse_args(rest, "")?;
+    let prog = wispc::module::load(&file).map_err(|(src, ds)| src.render_all(&ds))?;
+    let n = prog.files.len();
+    wispc::check_program(prog).map_err(|(src, ds)| src.render_all(&ds))?;
+    println!("ok: {n} file(s) checked");
+    Ok(())
+}
+
+fn fmt(rest: &[String]) -> Result<(), String> {
+    let only_check = rest.iter().any(|a| a == "--check");
+    let rest: Vec<String> = rest.iter().filter(|a| *a != "--check").cloned().collect();
+    let (file, _) = parse_args(&rest, "")?;
+    let src = fs::read_to_string(&file).map_err(|e| format!("cannot read `{}`: {e}", file.display()))?;
+    let formatted = wispc::fmt::format(&src).map_err(|d| {
+        let mut sm = wispc::diag::SourceMap::default();
+        sm.add(file.to_string_lossy().replace('\\', "/"), src.clone());
+        sm.render(&d)
+    })?;
+    if formatted == src {
+        println!("{} is already formatted", file.display());
+    } else if only_check {
+        return Err(format!("{} is not formatted", file.display()));
+    } else {
+        fs::write(&file, formatted).map_err(|e| format!("cannot write `{}`: {e}", file.display()))?;
+        println!("formatted {}", file.display());
+    }
+    Ok(())
+}
+
+const STARTER: &str = r#"widget App
+  var count: int = 0
+
+  @column padding: 24, spacing: 12, cross_align: start
+    @text "Hello from Wisp", size: 24, bold: true
+    @text "clicked $count times"
+    @button "click me"
+      click
+        count += 1
+"#;
+
+fn new(rest: &[String]) -> Result<(), String> {
+    let [name] = rest else { return Err(format!("usage: wisp new <name>\n\n{USAGE}")) };
+    let dir = Path::new(name);
+    if dir.exists() {
+        return Err(format!("`{name}` already exists"));
+    }
+    fs::create_dir_all(dir).map_err(|e| format!("cannot create `{name}`: {e}"))?;
+    fs::write(dir.join("app.wsp"), STARTER).map_err(|e| format!("cannot write app.wsp: {e}"))?;
+    println!("created {name}/app.wsp\nnext: wisp run {name}/app.wsp");
+    Ok(())
+}

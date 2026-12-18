@@ -1,0 +1,6 @@
+error: cannot infer the type of an empty list
+ --> tests/errors/empty_list.wsp:2:12
+  |
+2 |   var xs = []
+  |            ^^
+note: add a type, like `var xs: list<int> = []`

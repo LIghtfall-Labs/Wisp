@@ -1,0 +1,5 @@
+error: event clauses must be directly inside an @ invocation
+ --> tests/errors/handler_outside.wsp:2:3
+  |
+2 |   click
+  |   ^^^^^

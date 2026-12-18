@@ -1,0 +1,6 @@
+error: @ invocations can only appear in a widget's view
+ --> tests/errors/invoke_in_fn.wsp:3:5
+  |
+3 |     @text "x"
+  |     ^
+note: to show widgets conditionally use `show`, not `if`

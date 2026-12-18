@@ -1,0 +1,5 @@
+error: circular import: tests/golden/cycle/app.wsp -> tests/golden/cycle/b.wsp -> tests/golden/cycle/app.wsp
+ --> tests/golden/cycle/b.wsp:1:1
+  |
+1 | import "./app.wsp"
+  | ^^^^^^^^^^^^^^^^^^

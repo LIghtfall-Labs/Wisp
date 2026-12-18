@@ -1,0 +1,6 @@
+error: cannot read `length` from a value that may be null
+ --> tests/errors/nullable_member.wsp:3:12
+  |
+3 |   @text "${s.length}"
+  |            ^^^^^^^^
+note: check it with `!= null` first

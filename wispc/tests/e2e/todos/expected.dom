@@ -1,0 +1,21 @@
+<div class="w-col c0">
+<div class="w-row c1">
+<input placeholder="new todo">
+<button class="add_btn_f989">add</button>
+</div>
+<div class="w-row c1">
+<span style="color: gray;">one</span>
+<input placeholder="note">
+<button>undo</button>
+<button>x</button>
+</div>
+<div class="w-row c1">
+<span style="color: black;">three</span>
+<input placeholder="note">
+<button>done</button>
+<button>x</button>
+</div>
+<span>1 left</span>
+</div>
+<pre id="log">note after delete: kept
+rows: 2</pre>

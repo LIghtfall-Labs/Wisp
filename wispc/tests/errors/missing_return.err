@@ -1,0 +1,5 @@
+error: `f` must return an `int` on every path
+ --> tests/errors/missing_return.wsp:1:1
+  |
+1 | fn f(x: int) -> int
+  | ^^^^

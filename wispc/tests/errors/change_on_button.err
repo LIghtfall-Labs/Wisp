@@ -1,0 +1,5 @@
+error: `change` only works on `input`
+ --> tests/errors/change_on_button.wsp:3:5
+  |
+3 |     change v
+  |     ^^^^^^

@@ -1,0 +1,5 @@
+widget A
+  var n: int = 0
+  @button "half"
+    click
+      n = n / 2

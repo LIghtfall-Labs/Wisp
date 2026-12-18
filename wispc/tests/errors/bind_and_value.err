@@ -1,0 +1,6 @@
+error: `bind` and `value` cannot be used together
+ --> tests/errors/bind_and_value.wsp:3:3
+  |
+3 |   @input bind: s, value: "x"
+  |   ^^^^^^^^^^^^^^^^^^^^^^^^^^
+note: `bind` already shows the variable's value

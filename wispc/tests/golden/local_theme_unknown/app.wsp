@@ -1,0 +1,7 @@
+import "./panel.wsp"
+
+theme
+  primary: #000000
+
+widget App
+  @Panel

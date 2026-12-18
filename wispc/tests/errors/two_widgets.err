@@ -1,0 +1,6 @@
+error: a file can declare only one widget
+ --> tests/errors/two_widgets.wsp:4:1
+  |
+4 | widget B
+  | ^^^^^^^^
+note: move `B` to its own file and import it

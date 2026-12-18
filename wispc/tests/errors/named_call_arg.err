@@ -1,0 +1,5 @@
+error: named arguments are only supported in @ invocations
+ --> tests/errors/named_call_arg.wsp:5:14
+  |
+5 |   @text "${f(x: 1)}"
+  |              ^

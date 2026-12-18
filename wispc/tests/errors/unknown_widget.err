@@ -1,0 +1,6 @@
+error: unknown widget `Counter`
+ --> tests/errors/unknown_widget.wsp:2:4
+  |
+2 |   @Counter
+  |    ^^^^^^^
+note: import it, for example `import "./counter.wsp"`

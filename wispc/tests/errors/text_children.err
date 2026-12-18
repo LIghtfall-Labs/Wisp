@@ -1,0 +1,5 @@
+error: `text` cannot have children
+ --> tests/errors/text_children.wsp:2:4
+  |
+2 |   @text "a"
+  |    ^^^^

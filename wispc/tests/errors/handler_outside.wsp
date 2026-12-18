@@ -1,0 +1,4 @@
+widget A
+  click
+    print 1
+  @text "x"

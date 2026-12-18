@@ -1,0 +1,5 @@
+widget A
+  @text "a"
+
+widget B
+  @text "b"

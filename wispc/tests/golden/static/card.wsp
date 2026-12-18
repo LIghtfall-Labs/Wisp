@@ -1,0 +1,13 @@
+theme
+  accent: #2563eb
+
+widget Card(title: string, note: string = "")
+  @column padding: 12, radius: 8, bg: #f8fafc, id: box
+    @text title, bold: true
+    show note != ""
+      @text note, size: 12
+    @children
+
+styles
+  box
+    margin: [8, 0]

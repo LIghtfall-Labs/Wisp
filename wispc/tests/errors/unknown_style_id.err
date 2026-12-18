@@ -1,0 +1,6 @@
+error: no element has the id `titel`
+ --> tests/errors/unknown_style_id.wsp:5:3
+  |
+5 |   titel
+  |   ^^^^^
+note: give an element this id with `id: name`

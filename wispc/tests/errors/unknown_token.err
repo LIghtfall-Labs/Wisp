@@ -1,0 +1,5 @@
+error: the app theme has no token `primary`
+ --> tests/errors/unknown_token.wsp:2:21
+  |
+2 |   @text "x", color: theme.primary
+  |                     ^^^^^^^^^^^^^
