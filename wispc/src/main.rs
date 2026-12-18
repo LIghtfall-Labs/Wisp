@@ -10,6 +10,7 @@ commands:
   check <file.wsp>               type-check only
   fmt <file.wsp> [--check]       format the file in place (--check: only report)
   new <name>                     create a starter project in folder <name>
+  install                        (Windows) copy this exe to your user folder and add it to PATH
 ";
 
 fn main() -> ExitCode {
@@ -30,6 +31,7 @@ fn real_main() -> ExitCode {
         "check" => check(rest),
         "fmt" => fmt(rest),
         "new" => new(rest),
+        "install" => install(),
         "help" | "--help" | "-h" => {
             print!("{USAGE}");
             Ok(())
@@ -135,5 +137,26 @@ fn new(rest: &[String]) -> Result<(), String> {
     fs::create_dir_all(dir).map_err(|e| format!("cannot create `{name}`: {e}"))?;
     fs::write(dir.join("app.wsp"), STARTER).map_err(|e| format!("cannot write app.wsp: {e}"))?;
     println!("created {name}/app.wsp\nnext: wisp run {name}/app.wsp");
+    Ok(())
+}
+
+/// Copies this exe into a per-user folder and appends it to the user PATH.
+fn install() -> Result<(), String> {
+    let base = std::env::var("LOCALAPPDATA").map_err(|_| "install is Windows-only (no %LOCALAPPDATA%)".to_string())?;
+    let dir = PathBuf::from(base).join("Wisp").join("bin");
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let me = std::env::current_exe().map_err(|e| e.to_string())?;
+    fs::copy(&me, dir.join("wisp.exe")).map_err(|e| format!("copy failed (is wisp running?): {e}"))?;
+    // Reads/writes the *user* PATH only, and skips the write if already present.
+    let ps = format!(
+        "$d='{}'; $p=[Environment]::GetEnvironmentVariable('Path','User');          if(($p -split ';') -notcontains $d){{[Environment]::SetEnvironmentVariable('Path',(($p.TrimEnd(';')+';'+$d).TrimStart(';')),'User')}}",
+        dir.display()
+    );
+    let ok = std::process::Command::new("powershell").args(["-NoProfile", "-Command", &ps]).status().map_err(|e| e.to_string())?.success();
+    if !ok {
+        return Err("could not update PATH".into());
+    }
+    println!("installed to {}
+open a NEW terminal and run: wisp new hello", dir.display());
     Ok(())
 }
