@@ -1,0 +1,4 @@
+import "../data"
+
+widget Card
+  @text Store.name

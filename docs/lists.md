@@ -66,14 +66,23 @@ xs.contains(42)        // false
 
 xs.index_of(3)         // 2
 xs.index_of(42)        // -1
+
+xs.slice(1, 3)         // [2, 3], a new list; xs is unchanged
+xs.slice(1)            // [2, 3]
+
+["a", "b"].join("-")   // "a-b"; only on list<string>
+
+xs[5]                  // out of range: stops with its line:col (development builds)
 ```
+
+`0..5` is the list `[0, 1, 2, 3, 4]`.
 
 ## 4. Looping
 
 In code, a `for` visits each item:
 
 ```
-let total = 0
+var total = 0
 for n in nums
   total += n
 ```
@@ -85,7 +94,7 @@ for t in todos
   @text t.title
 ```
 
-See [loops.md](loops.md) for keys and how rows are matched to items.
+See [loops.md](loops.md) for how rows are matched to items.
 
 ## 5. Lists and the page
 

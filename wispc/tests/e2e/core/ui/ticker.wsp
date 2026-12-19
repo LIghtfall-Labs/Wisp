@@ -1,0 +1,6 @@
+widget Ticker
+  var timer: int = after(300, () => tick())
+  @text "ticking"
+
+  fn tick()
+    print "tick fired"

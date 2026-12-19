@@ -26,7 +26,15 @@ pub enum Ty {
     /// params, return, number of required params
     Fn(Vec<Ty>, Box<Ty>, usize),
     Class(usize, String),
+    /// A built-in property vocabulary such as `alignment`.
     Enum(&'static str),
+    /// A user `enum` (file, name).
+    UEnum(usize, String),
+    /// An enum declaration used as a value: `Token` in `Token.Eof`.
+    EnumDef(usize, String),
+    Result(Box<Ty>, Box<Ty>),
+    /// `ui` in `import "./ui" as ui`: (importing file, alias).
+    Prefix(usize, String),
     /// A widget declaration used as a value (file index).
     WidgetDef(usize),
     /// A widget from an `extern` block: file, block, index in the block.
@@ -58,6 +66,10 @@ impl fmt::Display for Ty {
             Ty::Class(_, n) => write!(f, "{n}"),
             Ty::ClassDef(_, n) => write!(f, "class {n}"),
             Ty::Enum(k) => write!(f, "{k}"),
+            Ty::UEnum(_, n) => write!(f, "{n}"),
+            Ty::EnumDef(_, n) => write!(f, "enum {n}"),
+            Ty::Result(a, b) => write!(f, "result<{a},{b}>"),
+            Ty::Prefix(_, n) => write!(f, "import `{n}`"),
             Ty::Err => write!(f, "?"),
         }
     }
@@ -97,10 +109,30 @@ pub enum Res {
     Builtin,
 }
 
+/// Where code is going: a web page, a command-line script, or a `wisp test` run.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Target {
+    Web,
+    Script,
+    Test,
+}
+
+/// A `match` arm's pattern, a case construction or an `is` test on a user enum or `result`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CaseRef {
+    /// `None` for `result`'s `ok` and `err`.
+    pub owner: Option<(usize, String)>,
+    pub case: String,
+    /// Field names in declaration order.
+    pub fields: Vec<String>,
+}
+
 #[derive(Default)]
 pub struct Info {
     pub types: HashMap<Id, Ty>,
     pub res: HashMap<Id, Res>,
+    /// Expressions that build an enum case (`Token.Eof`, `Token.Num(1)`, `Eof`), and `is` tests on a case.
+    pub cases: HashMap<Id, CaseRef>,
     /// Base theme tokens of the app, in declaration order.
     pub theme: Vec<(String, Ty)>,
 }
@@ -123,11 +155,23 @@ struct ClassInfo {
     ctor: Option<Ty>,
 }
 
+#[derive(Clone, Default)]
+struct EnumInfo {
+    /// case name -> fields (name, type), in declaration order
+    cases: Vec<(String, Vec<(String, Ty)>)>,
+}
+
 #[derive(Clone)]
 struct WSig {
     name: String,
+    hidden: bool,
     params: Vec<(String, Ty, bool)>,
+    /// Functions reachable through the widget's name: its `static fn`s, or every `fn` of a hidden widget.
     statics: HashMap<String, Ty>,
+    /// A hidden widget's `var`, `let` and `const` members: type if known before checking, declaration id, reassignable.
+    fields: HashMap<String, (Option<Ty>, Id, bool)>,
+    /// Classes and enums declared in the widget body.
+    types: Vec<String>,
 }
 
 /// File index of built-in types such as `Problem`, which belong to no file.
@@ -135,12 +179,18 @@ pub const BUILTIN_FILE: usize = usize::MAX;
 
 /// Built-in functions. `after` and `cancel` are timers; the rest are browser services.
 const BUILTINS: &[&str] = &[
-    "int", "float", "use_theme", "after", "cancel", "save", "load", "download", "download_zip", "pick_files", "wisp_build",
-    "wisp_fmt",
+    "int", "float", "string", "ok", "err", "use_theme", "after", "cancel", "save", "load", "download", "download_zip",
+    "pick_files", "wisp_build", "wisp_fmt",
 ];
 
-pub fn check(prog: &Program, ids: &[FileIds]) -> (Info, Vec<Diag>) {
+/// Built-ins that only make sense in a page.
+const WEB_ONLY: &[&str] = &["use_theme", "save", "load", "download", "download_zip", "pick_files", "wisp_build", "wisp_fmt"];
+
+pub fn check(prog: &Program, ids: &[FileIds], target: Target) -> (Info, Vec<Diag>) {
     let mut ck = Ck {
+        target,
+        enums: HashMap::new(),
+        loops: 0,
         prog,
         ids,
         info: Info::default(),
@@ -157,6 +207,7 @@ pub fn check(prog: &Program, ids: &[FileIds]) -> (Info, Vec<Diag>) {
         allow_theme: false,
     };
     ck.app_theme();
+    ck.target_rules();
     // `Problem`: one compiler diagnostic, as `wisp_build` and `wisp_fmt` report it.
     let mut problem = ClassInfo::default();
     for (n, t) in [("file", Ty::Str), ("line", Ty::Int), ("col", Ty::Int), ("len", Ty::Int), ("msg", Ty::Str), ("note", Ty::Str)] {
@@ -164,14 +215,33 @@ pub fn check(prog: &Program, ids: &[FileIds]) -> (Info, Vec<Diag>) {
     }
     ck.classes.insert((BUILTIN_FILE, "Problem".into()), problem);
     for f in 0..prog.files.len() {
+        ck.collect_names(f);
+    }
+    for f in 0..prog.files.len() {
         ck.collect_classes(f);
     }
     for f in 0..prog.files.len() {
         ck.file = f;
-        let sig = prog.files[f].widgets.first().map(|w| WSig {
-            name: w.name.clone(),
-            params: w.params.iter().map(|p| (p.name.clone(), ck.ty_of(&p.ty), p.default.is_some())).collect(),
-            statics: w.fns.iter().filter(|d| d.is_static).map(|d| (d.name.clone(), ck.fn_ty(d))).collect(),
+        let sig = prog.files[f].widgets.first().map(|w| {
+            let mut fields = HashMap::new();
+            if w.hidden {
+                for v in &w.vars {
+                    let t = match (&v.ty, &v.init) {
+                        (Some(t), _) => Some(ck.ty_of(t)),
+                        (None, Some(e)) => literal_ty(e),
+                        _ => None,
+                    };
+                    fields.insert(v.name.clone(), (t, v.id, v.kind == VarKind::Var));
+                }
+            }
+            WSig {
+                name: w.name.clone(),
+                hidden: w.hidden,
+                params: w.params.iter().map(|p| (p.name.clone(), ck.ty_of(&p.ty), p.default.is_some())).collect(),
+                statics: w.fns.iter().filter(|d| d.is_static || w.hidden).map(|d| (d.name.clone(), ck.fn_ty(d))).collect(),
+                fields,
+                types: w.classes.iter().map(|c| c.name.clone()).chain(w.enums.iter().map(|e| e.name.clone())).collect(),
+            }
         });
         ck.widgets.push(sig);
     }
@@ -182,6 +252,10 @@ pub fn check(prog: &Program, ids: &[FileIds]) -> (Info, Vec<Diag>) {
 }
 
 struct Ck<'a> {
+    target: Target,
+    enums: HashMap<(usize, String), EnumInfo>,
+    /// Depth of `while` and `for` loops around the statement being checked.
+    loops: u32,
     prog: &'a Program,
     ids: &'a [FileIds],
     info: Info,
@@ -271,9 +345,28 @@ impl<'a> Ck<'a> {
                         }
                         Ty::Map(Box::new(k), Box::new(self.ty_of(&args[1])))
                     }
+                    n if n.contains('.') => {
+                        arity(self, 0);
+                        match self.dotted_type(n, *span) {
+                            Some(t) => t,
+                            None => return Ty::Err,
+                        }
+                    }
                     n if self.classes.contains_key(&(self.file, n.to_string())) => {
                         arity(self, 0);
                         Ty::Class(self.file, n.to_string())
+                    }
+                    n if self.enums.contains_key(&(self.file, n.to_string())) => {
+                        arity(self, 0);
+                        Ty::UEnum(self.file, n.to_string())
+                    }
+                    "result" => {
+                        arity(self, 2);
+                        if args.len() != 2 {
+                            return Ty::Err;
+                        }
+                        let ok = self.ty_of(&args[0]);
+                        Ty::Result(Box::new(ok), Box::new(self.ty_of(&args[1])))
                     }
                     "Problem" => {
                         arity(self, 0);
@@ -290,6 +383,45 @@ impl<'a> Ck<'a> {
                     base
                 }
             }
+        }
+    }
+
+    /// The widget file a name refers to in the current file: its own widget, or one it imports.
+    fn widget_file(&self, name: &str) -> Option<usize> {
+        if self.prog.files[self.file].widgets.first().is_some_and(|w| w.name == name) {
+            return Some(self.file);
+        }
+        match self.prog.imports[self.file].get(name) {
+            Some(crate::module::Bound::Widget(k)) => Some(*k),
+            _ => None,
+        }
+    }
+
+    /// `Ast.Expr` or `ui.Ast.Expr`: a class or enum declared in a widget body.
+    fn dotted_type(&mut self, path: &str, span: Span) -> Option<Ty> {
+        let parts: Vec<&str> = path.split('.').collect();
+        let (k, rest) = match self.prog.imports[self.file].get(parts[0]) {
+            Some(crate::module::Bound::Prefix(m)) if parts.len() == 3 => (m.get(parts[1]).copied(), &parts[2..]),
+            _ if parts.len() == 2 => (self.widget_file(parts[0]), &parts[1..]),
+            _ => (None, &parts[..0]),
+        };
+        let Some(k) = k else {
+            self.error(err(span, format!("unknown type `{path}`")).note("a dotted type names a widget, then a class or enum declared in its body"));
+            return None;
+        };
+        let name = rest[0].to_string();
+        let declared = self.widgets.get(k).and_then(|w| w.as_ref()).is_some_and(|w| w.types.contains(&name));
+        if !declared && k != self.file {
+            self.error(err(span, format!("`{}` declares no class or enum `{name}`", self.prog.files[k].widgets[0].name)));
+            return None;
+        }
+        if self.classes.contains_key(&(k, name.clone())) {
+            Some(Ty::Class(k, name))
+        } else if self.enums.contains_key(&(k, name.clone())) {
+            Some(Ty::UEnum(k, name))
+        } else {
+            self.error(err(span, format!("unknown type `{path}`")));
+            None
         }
     }
 
@@ -330,6 +462,7 @@ impl<'a> Ck<'a> {
             (Ty::List(a), Ty::List(b)) => same(a, b),
             (Ty::Map(ka, va), Ty::Map(kb, vb)) => same(ka, kb) && same(va, vb),
             (Ty::Class(fa, a), Ty::Class(fb, b)) => fa == fb && self.is_subclass(*fa, a, b),
+            (Ty::Result(a, e), Ty::Result(b, f)) => same(a, b) && same(e, f),
             (Ty::Fn(pa, ra, _), Ty::Fn(pb, rb, _)) => {
                 pa.len() == pb.len() && pa.iter().zip(pb).all(|(a, b)| same(a, b)) && same(ra, rb)
             }
@@ -447,19 +580,49 @@ impl<'a> Ck<'a> {
 
     // ---- declarations ----
 
-    fn collect_classes(&mut self, f: usize) {
-        self.file = f;
+    /// Classes of file `f`: top-level ones and those declared in its widget's body.
+    fn class_decls(&self, f: usize) -> Vec<&'a ClassDecl> {
         let file = &self.prog.files[f];
-        let decls: Vec<&ClassDecl> = file
-            .items
-            .iter()
-            .filter_map(|i| if let Item::Class(c) = i { Some(c) } else { None })
-            .collect();
-        for c in &decls {
+        let top = file.items.iter().filter_map(|i| if let Item::Class(c) = i { Some(c) } else { None });
+        top.chain(file.widgets.iter().flat_map(|w| &w.classes)).collect()
+    }
+
+    fn enum_decls(&self, f: usize) -> Vec<&'a EnumDecl> {
+        let file = &self.prog.files[f];
+        let top = file.items.iter().filter_map(|i| if let Item::Enum(e) = i { Some(e) } else { None });
+        top.chain(file.widgets.iter().flat_map(|w| &w.enums)).collect()
+    }
+
+    /// Registers every class and enum name first, so types can refer to each other in any order.
+    fn collect_names(&mut self, f: usize) {
+        self.file = f;
+        for c in self.class_decls(f) {
             if self.classes.insert((f, c.name.clone()), ClassInfo::default()).is_some() {
                 self.error(err(c.span, format!("class `{}` is declared twice", c.name)));
             }
         }
+        for e in self.enum_decls(f) {
+            if self.classes.contains_key(&(f, e.name.clone())) || self.enums.insert((f, e.name.clone()), EnumInfo::default()).is_some() {
+                self.error(err(e.span, format!("`{}` is declared twice", e.name)));
+            }
+        }
+    }
+
+    fn collect_classes(&mut self, f: usize) {
+        self.file = f;
+        for e in self.enum_decls(f) {
+            let mut info = EnumInfo::default();
+            for c in &e.cases {
+                if info.cases.iter().any(|x| x.0 == c.name) {
+                    self.error(err(c.span, format!("case `{}` is declared twice", c.name)));
+                    continue;
+                }
+                let fields = c.fields.iter().map(|p| (p.name.clone(), self.ty_of(&p.ty))).collect();
+                info.cases.push((c.name.clone(), fields));
+            }
+            self.enums.insert((f, e.name.clone()), info);
+        }
+        let decls = self.class_decls(f);
         for c in decls {
             let mut info = ClassInfo::default();
             if let Some((p, ps)) = &c.parent {
@@ -559,15 +722,40 @@ impl<'a> Ck<'a> {
             builtins.insert(b.to_string(), Sym { ty: Ty::Err, res: Res::Builtin, mutable: false });
         }
         self.scopes = vec![builtins, HashMap::new()];
-        let mut imports: Vec<(&String, &usize)> = self.prog.imports[f].iter().collect();
-        imports.sort();
-        for (name, &k) in imports {
-            let real = self.prog.files[k].widgets.first().map_or(name.clone(), |w| w.name.clone());
+        let mut imports: Vec<(&String, &crate::module::Bound)> = self.prog.imports[f].iter().collect();
+        imports.sort_by(|a, b| a.0.cmp(b.0));
+        let own = file.widgets.first().map(|w| w.name.clone());
+        for (name, b) in imports {
             let span = file.imports.first().map_or_else(Span::default, |i| i.span);
-            self.declare(name, Sym { ty: Ty::WidgetDef(k), res: Res::Global(k, real), mutable: false }, span);
+            let sym = match b {
+                crate::module::Bound::Widget(k) => {
+                    let real = self.prog.files[*k].widgets.first().map_or(name.clone(), |w| w.name.clone());
+                    Sym { ty: Ty::WidgetDef(*k), res: Res::Global(*k, real), mutable: false }
+                }
+                crate::module::Bound::Prefix(_) => Sym { ty: Ty::Prefix(f, name.clone()), res: Res::Local, mutable: false },
+            };
+            if own.as_ref() == Some(name) {
+                if let crate::module::Bound::Widget(k) = b {
+                    let other = &self.prog.src.files[*k].0;
+                    let w = &file.widgets[0];
+                    self.error(err(w.span, format!("`{name}` is also declared in `{other}`")).note("import that directory with `as` to tell them apart"));
+                }
+                continue;
+            }
+            self.declare(name, sym, span);
         }
         if let Some(w) = file.widgets.first() {
             self.declare(&w.name, Sym { ty: Ty::WidgetDef(f), res: Res::Global(f, w.name.clone()), mutable: false }, w.span);
+        }
+        for e in self.enum_decls(f) {
+            self.declare(&e.name, Sym { ty: Ty::EnumDef(f, e.name.clone()), res: Res::Global(f, e.name.clone()), mutable: false }, e.span);
+        }
+        for c in file.widgets.iter().flat_map(|w| &w.classes) {
+            let sym = Sym { ty: Ty::ClassDef(f, c.name.clone()), res: Res::Global(f, c.name.clone()), mutable: false };
+            self.declare(&c.name, sym, c.span);
+        }
+        if let Some((name, span)) = &file.root {
+            self.root_line(f, name, *span);
         }
         self.externs(f);
         if let Some(app) = &file.app {
@@ -609,10 +797,82 @@ impl<'a> Ck<'a> {
             }
         }
         if let Some(w) = file.widgets.first() {
+            for c in &w.classes {
+                self.class(c);
+            }
             self.widget(w);
+        }
+        for t in &file.tests {
+            self.push();
+            let saved = self.ret.replace(Ty::Void);
+            let loops = std::mem::take(&mut self.loops);
+            self.stmts(&t.body);
+            self.loops = loops;
+            self.ret = saved;
+            self.pop();
         }
         if let Some(st) = &file.styles {
             self.styles(st);
+        }
+    }
+
+    /// `@Home` in the entry file picks the root widget.
+    fn root_line(&mut self, f: usize, name: &str, span: Span) {
+        if f != self.prog.entry {
+            self.error(err(span, "a root line belongs in the entry file"));
+            return;
+        }
+        if self.target != Target::Web {
+            self.error(err(span, "a script has no root widget").note("with `--target script` the program starts at `fn main`"));
+            return;
+        }
+        match self.prog.imports[f].get(name) {
+            Some(crate::module::Bound::Widget(k)) if self.prog.files[*k].widgets.first().is_some_and(|w| w.hidden) => {
+                self.error(err(span, format!("`{name}` is a hidden widget and cannot be the root")))
+            }
+            Some(crate::module::Bound::Widget(_)) => {}
+            _ => self.error(err(span, format!("unknown widget `{name}`")).note("the root line names a widget from this directory or an imported one")),
+        }
+    }
+
+    /// What `--target script` and `wisp test` rule out.
+    fn target_rules(&mut self) {
+        if self.target == Target::Web {
+            let root = self.prog.root();
+            if let Some(w) = self.prog.files[self.prog.entry].widgets.first().filter(|w| w.hidden) {
+                if root == self.prog.entry {
+                    self.error(err(w.span, "the app's root widget cannot be a hidden widget").note("build a script with `--target script`"));
+                }
+            }
+            return;
+        }
+        let script = self.target == Target::Script;
+        for (fi, f) in self.prog.files.iter().enumerate() {
+            if !script {
+                break;
+            }
+            if let Some(w) = f.widgets.first().filter(|w| !w.hidden) {
+                self.diags.push(err(w.span, "a script cannot have visible widgets").note("use `hidden widget` for logic, or build a page without `--target script`"));
+            }
+            if let Some(t) = f.themes.first() {
+                self.diags.push(err(t.span, "a script cannot have themes"));
+            }
+            let _ = fi;
+        }
+        if !script {
+            return;
+        }
+        let e = self.prog.entry;
+        let Some(w) = self.prog.files[e].widgets.first() else { return };
+        let main = w.fns.iter().find(|d| d.name == "main");
+        let ok = main.is_some_and(|d| {
+            d.params.len() == 1
+                && matches!(&d.params[0].ty, TypeExpr::Named { name, args, nullable: false, .. } if name == "list" && matches!(args.as_slice(), [TypeExpr::Named { name: n, args: a, nullable: false, .. }] if n == "string" && a.is_empty()))
+                && matches!(&d.ret, Some(TypeExpr::Named { name, args, nullable: false, .. }) if name == "int" && args.is_empty())
+        });
+        if w.hidden && !ok {
+            let span = main.map_or(w.span, |d| d.span);
+            self.diags.push(err(span, "a script starts at `fn main(args: list<string>) -> int` in the entry's hidden widget"));
         }
     }
 
@@ -729,8 +989,15 @@ impl<'a> Ck<'a> {
                 Ty::Err
             }
         };
+        if v.kind == VarKind::Const {
+            if let Some(e) = &v.init {
+                if !self.is_const(e) {
+                    self.error(err(e.span, "a `const` needs a value known at compile time").note("use `let` for a value computed when the program runs"));
+                }
+            }
+        }
         self.info.types.insert(v.id, t.clone());
-        let sym = Sym { ty: t.clone(), res, mutable: v.kind != VarKind::Const };
+        let sym = Sym { ty: t.clone(), res, mutable: v.kind == VarKind::Var };
         self.declare(&v.name, sym, v.span);
         t
     }
@@ -751,7 +1018,9 @@ impl<'a> Ck<'a> {
         self.push();
         self.params(&d.params);
         let saved = self.ret.replace(ret.clone());
+        let loops = std::mem::take(&mut self.loops);
         self.stmts(&d.body);
+        self.loops = loops;
         self.ret = saved;
         self.pop();
         if !matches!(ret, Ty::Void | Ty::Err) && !returns(&d.body) {
@@ -806,8 +1075,20 @@ impl<'a> Ck<'a> {
 
     fn widget(&mut self, w: &Widget) {
         let f = self.file;
+        if w.hidden {
+            if let Some(p) = w.params.first() {
+                self.error(err(p.span, "a hidden widget takes no parameters").note("it has a single instance, created the first time it is used"));
+            }
+            if let Some(v) = w.view.first() {
+                self.error(err(view_span(v), "a hidden widget renders nothing, so it cannot contain view items").note("move the view into a visible widget"));
+            }
+            if let Some(t) = self.prog.files[f].themes.first() {
+                self.error(err(t.span, "a hidden widget cannot declare a theme"));
+            }
+        }
+        let is_static = |d: &FnDecl| d.is_static && !w.hidden;
         self.push();
-        for d in w.fns.iter().filter(|d| d.is_static) {
+        for d in w.fns.iter().filter(|d| is_static(d)) {
             let t = self.fn_ty(d);
             self.declare(&d.name, Sym { ty: t, res: Res::WidgetStatic(f), mutable: false }, d.span);
         }
@@ -818,21 +1099,26 @@ impl<'a> Ck<'a> {
             if let Some(d) = &p.default {
                 let got = self.expr(d, Some(&t));
                 self.expect_fits(&got, &t, d.span);
-            } else if f == self.prog.entry {
+            } else if f == self.prog.root() && self.target == Target::Web {
                 self.error(err(p.span, format!("parameter `{}` of the app's root widget needs a default value", p.name)));
             }
             self.declare(&p.name, Sym { ty: t, res: Res::Param, mutable: false }, p.span);
         }
-        for d in w.fns.iter().filter(|d| !d.is_static) {
+        for d in w.fns.iter().filter(|d| !is_static(d)) {
             let t = self.fn_ty(d);
             self.declare(&d.name, Sym { ty: t, res: Res::Local, mutable: false }, d.span);
         }
         for v in &w.vars {
             let res = if v.kind == VarKind::Var { Res::Signal } else { Res::Local };
-            self.var_decl(v, res);
+            let t = self.var_decl(v, res);
+            if let Some(Some(sig)) = self.widgets.get_mut(f) {
+                if let Some(field) = sig.fields.get_mut(&v.name) {
+                    field.0.get_or_insert(t);
+                }
+            }
         }
         for d in &w.fns {
-            if d.is_static {
+            if is_static(d) {
                 let saved = self.scopes.split_off(statics_depth);
                 self.fn_body(d);
                 self.scopes.extend(saved);
@@ -909,15 +1195,11 @@ impl<'a> Ck<'a> {
                     self.view(els, parent);
                     self.pop();
                 }
-                View::For { var, iter, key, body, span } => {
+                View::For { var, iter, body, span } => {
                     let it = self.expr(iter, None);
                     let elem = self.elem_ty(&it, iter.span);
                     self.push();
                     self.declare(var, Sym { ty: elem, res: Res::LoopVar, mutable: false }, *span);
-                    if let Some(k) = key {
-                        let kt = self.expr(k, None);
-                        self.not_void(&kt, k.span);
-                    }
                     self.view(body, parent);
                     self.pop();
                 }
@@ -962,23 +1244,29 @@ impl<'a> Ck<'a> {
             self.view(&rest, Some(el.name));
             return;
         }
-        let Some(sym) = self.lookup(name) else {
-            let mut d = err(inv.target_span, format!("unknown widget `{name}`"));
-            if name.starts_with(|c: char| c.is_ascii_uppercase()) {
-                d = d.note(format!("import it, for example `import \"./{}.wsp\"`", name.to_lowercase()));
-            }
-            self.error(d);
+        let Some(sym) = self.target_sym(name, inv.target_span) else {
             return;
         };
         self.info.res.insert(inv.id, sym.res.clone());
         match sym.ty {
-            Ty::WidgetDef(k) => self.user_args(inv, k, parent),
+            Ty::WidgetDef(k) if self.prog.files[k].widgets[0].hidden => {
+                self.error(err(inv.target_span, format!("`{name}` is a hidden widget and renders nothing")).note(format!("use its members instead, like `{name}.something()`")));
+            }
+            Ty::WidgetDef(k) => {
+                if k == self.prog.root() && self.prog.files[self.prog.entry].root.is_some() {
+                    self.error(err(inv.target_span, format!("`{name}` is the app's root widget and cannot also be shown inside the page")));
+                }
+                self.user_args(inv, k, parent)
+            }
             Ty::ExternWidget(f, xi, wi) => {
                 let w = &self.prog.files[f].externs[xi].widgets[wi];
                 let sig = WSig {
                     name: w.name.clone(),
+                    hidden: false,
                     params: w.params.iter().map(|p| (p.name.clone(), self.ty_of_in(f, &p.ty), false)).collect(),
                     statics: HashMap::new(),
+                    fields: HashMap::new(),
+                    types: vec![],
                 };
                 self.sig_args(inv, &sig, parent);
                 if !rest.is_empty() {
@@ -1006,6 +1294,37 @@ impl<'a> Ck<'a> {
             self.handler(h, None);
         }
         self.view(&rest, None);
+    }
+
+    /// The widget an `@` target names: `Counter`, or `ui.Counter` through an `as` import.
+    fn target_sym(&mut self, name: &str, span: Span) -> Option<Sym> {
+        let unknown = |ck: &mut Ck| {
+            let mut d = err(span, format!("unknown widget `{name}`"));
+            if name.starts_with(|c: char| c.is_ascii_uppercase()) {
+                d = d.note("put its file in this directory, or import the directory that holds it, like `import \"./ui\"`");
+            }
+            ck.error(d);
+            None
+        };
+        let Some((first, rest)) = name.split_once('.') else {
+            return match self.lookup(name) {
+                Some(s) => Some(s),
+                None => unknown(self),
+            };
+        };
+        match self.lookup(first).map(|s| s.ty) {
+            Some(Ty::Prefix(f, alias)) => match self.prog.imports[f].get(&alias) {
+                Some(crate::module::Bound::Prefix(m)) => match m.get(rest) {
+                    Some(&k) => Some(Sym { ty: Ty::WidgetDef(k), res: Res::Global(k, rest.to_string()), mutable: false }),
+                    None => {
+                        self.error(err(span, format!("`{alias}` has no widget `{rest}`")));
+                        None
+                    }
+                },
+                _ => unknown(self),
+            },
+            _ => unknown(self),
+        }
     }
 
     fn element_args(&mut self, inv: &Invoke, el: &Element, parent: Option<&str>) {
@@ -1038,6 +1357,9 @@ impl<'a> Ck<'a> {
         }
         if seen.contains(&"bind") && seen.contains(&"value") {
             self.error(err(inv.span, "`bind` and `value` cannot be used together").note("`bind` already shows the variable's value"));
+        }
+        if seen.contains(&"html") && seen.contains(&"src") {
+            self.error(err(inv.span, "a `frame` shows either `html` or `src`, not both"));
         }
     }
 
@@ -1134,6 +1456,7 @@ impl<'a> Ck<'a> {
             PT::Align => Ty::Enum("alignment"),
             PT::Main => Ty::Enum("main_align"),
             PT::Cross => Ty::Enum("cross_align"),
+            PT::Dir => Ty::Enum("direction"),
             PT::Size => {
                 self.allow_theme = true;
                 let got = self.expr(e, Some(&Ty::Int));
@@ -1174,7 +1497,7 @@ impl<'a> Ck<'a> {
         if let Some((p, ps)) = param {
             let t = match *event {
                 "hover" => Ty::Bool,
-                "change" | "message" => Ty::Str,
+                "change" | "message" | "key" => Ty::Str,
                 _ => {
                     self.error(err(*ps, format!("`{event}` has no parameter")));
                     Ty::Err
@@ -1183,7 +1506,9 @@ impl<'a> Ck<'a> {
             self.declare(p, Sym { ty: t, res: Res::Local, mutable: false }, *ps);
         }
         let saved = self.ret.replace(Ty::Void);
+        let loops = std::mem::take(&mut self.loops);
         self.stmts(body);
+        self.loops = loops;
         self.ret = saved;
         self.pop();
     }
@@ -1222,16 +1547,35 @@ impl<'a> Ck<'a> {
             StmtKind::While(c, body) => {
                 let t = self.expr(c, Some(&Ty::Bool));
                 self.expect_fits(&t, &Ty::Bool, c.span);
+                self.loops += 1;
                 self.block(body, vec![]);
+                self.loops -= 1;
             }
             StmtKind::For(var, iter, body) => {
                 let it = self.expr(iter, None);
                 let elem = self.elem_ty(&it, iter.span);
                 self.push();
                 self.declare(var, Sym { ty: elem, res: Res::Local, mutable: false }, s.span);
+                self.loops += 1;
                 self.stmts(body);
+                self.loops -= 1;
                 self.pop();
             }
+            StmtKind::Break | StmtKind::Continue => {
+                if self.loops == 0 {
+                    let k = if matches!(s.kind, StmtKind::Break) { "break" } else { "continue" };
+                    self.error(err(s.span, format!("`{k}` is only allowed inside a `while` or `for` loop")));
+                }
+            }
+            StmtKind::Assert(c, msg) => {
+                let t = self.expr(c, Some(&Ty::Bool));
+                self.expect_fits(&t, &Ty::Bool, c.span);
+                if let Some(m) = msg {
+                    let t = self.expr(m, Some(&Ty::Str));
+                    self.expect_fits(&t, &Ty::Str, m.span);
+                }
+            }
+            StmtKind::Match(subject, arms, els) => self.match_stmt(subject, arms, els.as_deref()),
             StmtKind::Return(v) => match (self.ret.clone(), v) {
                 (None, _) => self.error(err(s.span, "`return` outside a function")),
                 (Some(Ty::Void), Some(e)) => {
@@ -1279,6 +1623,90 @@ impl<'a> Ck<'a> {
         }
     }
 
+    /// The cases a `match` subject of type `t` can take, or `None` for literal matching.
+    fn cases_of(&self, t: &Ty) -> Option<(Option<(usize, String)>, Vec<(String, Vec<(String, Ty)>)>)> {
+        match t {
+            Ty::UEnum(f, n) => Some((Some((*f, n.clone())), self.enums.get(&(*f, n.clone()))?.cases.clone())),
+            Ty::Result(a, b) => Some((None, vec![("ok".into(), vec![("value".into(), (**a).clone())]), ("err".into(), vec![("error".into(), (**b).clone())])])),
+            _ => None,
+        }
+    }
+
+    fn match_stmt(&mut self, subject: &Expr, arms: &[Arm], els: Option<&[Stmt]>) {
+        let t = self.expr(subject, None);
+        let literal = match &t {
+            Ty::Int | Ty::Str => Some(t.clone()),
+            Ty::Err => {
+                return;
+            }
+            _ => None,
+        };
+        let cases = self.cases_of(&t);
+        if literal.is_none() && cases.is_none() {
+            self.error(err(subject.span, format!("cannot `match` on a `{t}`")).note("`match` works on enums, `result`, `int` and `string`"));
+            return;
+        }
+        let mut covered: Vec<String> = vec![];
+        for arm in arms {
+            let mut binds: Vec<(String, Sym, Span)> = vec![];
+            for pat in &arm.pats {
+                match (pat, &literal, &cases) {
+                    (Pattern::Int(..), Some(Ty::Int), _) | (Pattern::Str(..), Some(Ty::Str), _) => {}
+                    (Pattern::Case { name, binds: bs, span }, None, Some((owner, cs))) => {
+                        let Some((_, fields)) = cs.iter().find(|c| c.0 == *name) else {
+                            let all: Vec<&str> = cs.iter().map(|c| c.0.as_str()).collect();
+                            self.error(err(*span, format!("`{t}` has no case `{name}`")).note(format!("its cases are {}", all.join(", "))));
+                            continue;
+                        };
+                        if covered.contains(name) {
+                            self.error(err(*span, format!("case `{name}` is already matched above")));
+                        }
+                        covered.push(name.clone());
+                        let _ = owner;
+                        if let Some(bs) = bs {
+                            if bs.len() != fields.len() {
+                                self.error(err(*span, format!("`{name}` has {} field(s), but the pattern names {}", fields.len(), bs.len())).note("use `_` for a field you do not need"));
+                            }
+                            for (b, (_, ft)) in bs.iter().zip(fields) {
+                                if let Some((bn, bspan)) = b {
+                                    binds.push((bn.clone(), Sym { ty: ft.clone(), res: Res::Local, mutable: false }, *bspan));
+                                }
+                            }
+                        }
+                    }
+                    (p, Some(lt), _) => self.error(err(p.span(), format!("this pattern does not match a `{lt}`")).note(format!("write a {} literal", if *lt == Ty::Int { "number" } else { "string" }))),
+                    (p, None, _) => self.error(err(p.span(), format!("this pattern does not match a `{t}`")).note("write a case name")),
+                }
+            }
+            if arm.pats.len() > 1 && !binds.is_empty() {
+                self.error(err(arm.span, "patterns that share an arm cannot bind names").note("give each case with data its own arm"));
+                // keep one of each name so the arm's body is still checked without follow-on errors
+                let mut seen = std::collections::HashSet::new();
+                binds.retain(|b| seen.insert(b.0.clone()));
+            }
+            self.push();
+            for (n, sym, sp) in binds {
+                self.declare(&n, sym, sp);
+            }
+            self.stmts(&arm.body);
+            self.pop();
+        }
+        match els {
+            Some(b) => self.block(b, vec![]),
+            None => {
+                if literal.is_some() {
+                    self.error(err(subject.span, format!("a `match` on `{t}` values needs an `else` arm")));
+                } else if let Some((_, cs)) = &cases {
+                    let missing: Vec<&str> = cs.iter().map(|c| c.0.as_str()).filter(|c| !covered.iter().any(|x| x == c)).collect();
+                    if !missing.is_empty() {
+                        let list = missing.iter().map(|m| format!("`{m}`")).collect::<Vec<_>>().join(", ");
+                        self.error(err(subject.span, format!("this `match` does not cover {list}")).note("add an arm for each, or an `else` arm"));
+                    }
+                }
+            }
+        }
+    }
+
     fn lvalue(&mut self, e: &Expr) -> Ty {
         let t = match &e.kind {
             ExprKind::Name(n) => match self.lookup(n) {
@@ -1291,7 +1719,7 @@ impl<'a> Ck<'a> {
                             Res::Global(..) | Res::Local if matches!(sym.ty, Ty::Fn(..) | Ty::ClassDef(..) | Ty::WidgetDef(_)) => {
                                 "functions, classes and widgets cannot be assigned"
                             }
-                            _ => "declare it with `var` or `let` to change it",
+                            _ => "`let` and `const` cannot be reassigned; declare it with `var` to change it",
                         };
                         self.error(err(e.span, format!("cannot assign to `{n}`")).note(note));
                     }
@@ -1312,6 +1740,20 @@ impl<'a> Ck<'a> {
                 let ot = self.expr(obj, None);
                 match &ot {
                     Ty::Class(f, c) => self.writable_member(*f, c, name, e.span),
+                    Ty::WidgetDef(k) if self.widgets[*k].as_ref().is_some_and(|w| w.hidden) => {
+                        let field = self.widgets[*k].as_ref().unwrap().fields.get(name).cloned();
+                        match field {
+                            Some((_, _, true)) => self.decl_member(e, &ot, name).unwrap_or(Ty::Err),
+                            Some(_) => {
+                                self.error(err(e.span, format!("cannot assign to `{name}`")).note("`let` and `const` cannot be reassigned; declare it with `var` to change it"));
+                                Ty::Err
+                            }
+                            None => {
+                                self.error(err(e.span, format!("`{}` has no `var` named `{name}`", self.prog.files[*k].widgets[0].name)));
+                                Ty::Err
+                            }
+                        }
+                    }
                     Ty::Err => Ty::Err,
                     _ => {
                         self.error(err(e.span, format!("cannot assign to `{name}` of a `{ot}`")));
@@ -1486,7 +1928,30 @@ impl<'a> Ck<'a> {
                     return Ty::Err;
                 }
                 let ot = self.expr(obj, None);
+                if let Some(t) = self.decl_member(e, &ot, name) {
+                    return t;
+                }
                 self.member(&ot, name, e.span)
+            }
+            ExprKind::Try(inner) => {
+                let t = self.expr(inner, None);
+                match (&t, self.ret.clone()) {
+                    (Ty::Err, _) => Ty::Err,
+                    (Ty::Result(ok, e1), Some(Ty::Result(_, e2))) => {
+                        if !same(e1, &e2) {
+                            self.error(err(e.span, format!("`try` passes up a `{e1}` error, but this function's errors are `{e2}`")));
+                        }
+                        (**ok).clone()
+                    }
+                    (Ty::Result(ok, _), _) => {
+                        self.error(err(e.span, "`try` is only allowed in a function that returns a `result`").note("handle the error here with `match`, or make this function return a `result`"));
+                        (**ok).clone()
+                    }
+                    _ => {
+                        self.error(err(e.span, format!("`try` needs a `result`, found `{t}`")));
+                        Ty::Err
+                    }
+                }
             }
             ExprKind::Index(obj, idx) => {
                 let ot = self.expr(obj, None);
@@ -1504,8 +1969,8 @@ impl<'a> Ck<'a> {
                     Ty::Map(k, v) => {
                         let it = self.expr(idx, Some(k));
                         self.expect_fits(&it, k, idx.span);
-                        // shortcut: a missing key reads as JS `undefined` but is typed `V`, not `V?`; make it `V?` once narrowing covers index expressions.
-                        (**v).clone()
+                        // a missing key reads as `null` (JS `undefined`, which `== null` matches)
+                        opt((**v).clone())
                     }
                     Ty::Err => {
                         self.expr(idx, None);
@@ -1545,6 +2010,26 @@ impl<'a> Ck<'a> {
                     });
                 }
                 Ty::List(Box::new(elem.unwrap_or(Ty::Err)))
+            }
+            ExprKind::Map(entries) if matches!(want, Some(Ty::Class(..))) => {
+                let Some(Ty::Class(f, c)) = want else { unreachable!() };
+                let (f, c) = (*f, c.clone());
+                if self.class_member(f, &c, |i| i.ctor.clone()).is_some_and(|t| matches!(t, Ty::Fn(_, _, req) if req > 0)) {
+                    self.error(err(e.span, format!("`{c}` has a `construct` that takes arguments; call `{c}(...)` instead")));
+                }
+                for (k, x) in entries {
+                    match self.class_member(f, &c, |i| i.fields.get(k).map(|x| x.0.clone())) {
+                        Some(ft) => {
+                            let got = self.expr(x, Some(&ft));
+                            self.expect_fits(&got, &ft, x.span);
+                        }
+                        None => {
+                            self.expr(x, None);
+                            self.error(err(x.span, format!("`{c}` has no field `{k}`")));
+                        }
+                    }
+                }
+                Ty::Class(f, c)
             }
             ExprKind::Map(entries) => {
                 let (k, want_v) = match want {
@@ -1595,6 +2080,15 @@ impl<'a> Ck<'a> {
             self.info.res.insert(e.id, sym.res);
             return sym.ty;
         }
+        if let Some(Ty::UEnum(f, en)) = want {
+            if let Some(fields) = self.case_fields(*f, en, n) {
+                if !fields.is_empty() {
+                    self.error(err(e.span, format!("case `{n}` carries data: write `{n}(...)`")));
+                }
+                self.info.cases.insert(e.id, CaseRef { owner: Some((*f, en.clone())), case: n.to_string(), fields: fields.into_iter().map(|x| x.0).collect() });
+                return Ty::UEnum(*f, en.clone());
+            }
+        }
         if let Some(Ty::Enum(kind)) = want {
             if enum_values(kind).contains(&n) {
                 self.info.res.insert(e.id, Res::Enum);
@@ -1613,6 +2107,70 @@ impl<'a> Ck<'a> {
         }
         self.error(err(e.span, format!("unknown name `{n}`")));
         Ty::Err
+    }
+
+    fn case_fields(&self, f: usize, en: &str, case: &str) -> Option<Vec<(String, Ty)>> {
+        self.enums.get(&(f, en.to_string()))?.cases.iter().find(|c| c.0 == case).map(|c| c.1.clone())
+    }
+
+    /// Members of declarations rather than values: enum cases, a widget's members, and
+    /// the widgets of an `as` import. `None` if `ot` is a plain value.
+    fn decl_member(&mut self, e: &Expr, ot: &Ty, name: &str) -> Option<Ty> {
+        Some(match ot {
+            Ty::EnumDef(f, en) => match self.case_fields(*f, en, name) {
+                Some(fields) => {
+                    if !fields.is_empty() {
+                        self.error(err(e.span, format!("case `{name}` carries data: write `{en}.{name}(...)`")));
+                    }
+                    self.info.cases.insert(e.id, CaseRef { owner: Some((*f, en.clone())), case: name.to_string(), fields: fields.into_iter().map(|x| x.0).collect() });
+                    Ty::UEnum(*f, en.clone())
+                }
+                None => {
+                    self.error(err(e.span, format!("`{en}` has no case `{name}`")));
+                    Ty::Err
+                }
+            },
+            Ty::Prefix(f, alias) => match self.prog.imports[*f].get(alias) {
+                Some(crate::module::Bound::Prefix(m)) => match m.get(name) {
+                    Some(&k) => {
+                        self.info.res.insert(e.id, Res::Global(k, name.to_string()));
+                        Ty::WidgetDef(k)
+                    }
+                    None => {
+                        self.error(err(e.span, format!("`{alias}` has no widget `{name}`")));
+                        Ty::Err
+                    }
+                },
+                _ => Ty::Err,
+            },
+            Ty::WidgetDef(k) => {
+                let k = *k;
+                let sig = self.widgets[k].clone()?;
+                if sig.types.iter().any(|t| t == name) || (k == self.file && (self.classes.contains_key(&(k, name.to_string())) || self.enums.contains_key(&(k, name.to_string())))) {
+                    return Some(if self.classes.contains_key(&(k, name.to_string())) {
+                        Ty::ClassDef(k, name.to_string())
+                    } else {
+                        Ty::EnumDef(k, name.to_string())
+                    });
+                }
+                if let Some((t, id, _)) = sig.fields.get(name) {
+                    return Some(match t.clone().or_else(|| self.info.types.get(id).cloned()) {
+                        Some(t) => t,
+                        None => {
+                            self.error(err(e.span, format!("give `{}.{name}` a type, so other files can use it", sig.name)).note("for example `var items: list<string> = []`"));
+                            Ty::Err
+                        }
+                    });
+                }
+                if let Some(t) = sig.statics.get(name) {
+                    return Some(t.clone());
+                }
+                let what = if sig.hidden { "member" } else { "static member" };
+                self.error(err(e.span, format!("`{}` has no {what} `{name}`", sig.name)));
+                Ty::Err
+            }
+            _ => return None,
+        })
     }
 
     fn binop_ty(&mut self, op: &str, lt: &Ty, rt: &Ty, span: Span) -> Ty {
@@ -1650,6 +2208,22 @@ impl<'a> Ck<'a> {
                 }
             }
             "and" | "or" if *lt == Ty::Bool && *rt == Ty::Bool => Ty::Bool,
+            "&" | "|" | "^" | "<<" | ">>" => {
+                if *lt == Ty::Int && *rt == Ty::Int {
+                    Ty::Int
+                } else {
+                    self.error(err(span, format!("`{op}` works only on `int`s, not `{lt}` and `{rt}`")));
+                    Ty::Err
+                }
+            }
+            ".." => {
+                if *lt == Ty::Int && *rt == Ty::Int {
+                    Ty::List(Box::new(Ty::Int))
+                } else {
+                    self.error(err(span, format!("a range needs two `int`s, not `{lt}` and `{rt}`")));
+                    Ty::Err
+                }
+            }
             "in" => {
                 let ok = match rt {
                     Ty::List(t) => self.fits(lt, t),
@@ -1668,7 +2242,24 @@ impl<'a> Ck<'a> {
 
     fn binary(&mut self, e: &Expr, op: &str, a: &Expr, b: &Expr) -> Ty {
         if op == "is" {
-            self.expr(a, None);
+            let lt = self.expr(a, None);
+            if let Ty::UEnum(f, en) = &lt {
+                let case = match &b.kind {
+                    ExprKind::Name(n) => Some(n.clone()),
+                    ExprKind::Member(o, n) => {
+                        let ot = self.expr(o, None);
+                        (ot == Ty::EnumDef(*f, en.clone())).then(|| n.clone())
+                    }
+                    _ => None,
+                };
+                match case.as_ref().and_then(|c| self.case_fields(*f, en, c).map(|fs| (c.clone(), fs))) {
+                    Some((c, fs)) => {
+                        self.info.cases.insert(e.id, CaseRef { owner: Some((*f, en.clone())), case: c, fields: fs.into_iter().map(|x| x.0).collect() });
+                    }
+                    None => self.error(err(b.span, format!("`is` on a `{en}` needs one of its cases, like `{en}.{}`", self.enums[&(*f, en.clone())].cases.first().map_or("", |c| c.0.as_str())))),
+                }
+                return Ty::Bool;
+            }
             match &b.kind {
                 ExprKind::Null => {}
                 ExprKind::Name(n) if ["int", "float", "string", "bool", "color"].contains(&n.as_str()) => {}
@@ -1723,6 +2314,33 @@ impl<'a> Ck<'a> {
                 self.info.res.insert(callee.id, Res::Builtin);
                 return self.builtin_call(n, args, e.span, want);
             }
+            // a bare case with data, where the enum is known: `let t: Token = Num(1)`
+            if let Some(Ty::UEnum(f, en)) = want {
+                if self.lookup(n).is_none() && self.this_member(n, false).is_none() {
+                    if let Some(fields) = self.case_fields(*f, en, n) {
+                        return self.case_call(e, *f, en, n, fields, args);
+                    }
+                }
+            }
+        }
+        // `int.parse(s)`, `float.parse(s)`, `string.from_code(n)`
+        if let ExprKind::Member(obj, m) = &callee.kind {
+            if let ExprKind::Name(n) = &obj.kind {
+                if matches!(n.as_str(), "int" | "float" | "string") && self.lookup(n).is_some_and(|s| s.res == Res::Builtin) {
+                    self.info.res.insert(obj.id, Res::Builtin);
+                    let (want_arg, ret) = match (n.as_str(), m.as_str()) {
+                        ("int", "parse") => (Ty::Str, Ty::Result(Box::new(Ty::Int), Box::new(Ty::Str))),
+                        ("float", "parse") => (Ty::Str, Ty::Result(Box::new(Ty::Float), Box::new(Ty::Str))),
+                        ("string", "from_code") => (Ty::Int, Ty::Str),
+                        _ => {
+                            self.error(err(callee.span, format!("`{n}` has no function `{m}`")));
+                            return Ty::Err;
+                        }
+                    };
+                    self.args(&format!("{n}.{m}"), &[want_arg], 1, args, e.span);
+                    return ret;
+                }
+            }
         }
         if let ExprKind::Super = callee.kind {
             let parent = self.this_class.as_ref().and_then(|(f, c)| self.classes[&(*f, c.clone())].parent.clone().map(|p| (*f, p)));
@@ -1750,6 +2368,34 @@ impl<'a> Ck<'a> {
                 };
             }
             let ot = self.expr(obj, None);
+            match &ot {
+                Ty::EnumDef(f, en) => {
+                    let (f, en) = (*f, en.clone());
+                    return match self.case_fields(f, &en, m) {
+                        Some(fields) => self.case_call(e, f, &en, m, fields, args),
+                        None => {
+                            self.error(err(callee.span, format!("`{en}` has no case `{m}`")));
+                            Ty::Err
+                        }
+                    };
+                }
+                Ty::WidgetDef(k) if self.classes.contains_key(&(*k, m.clone())) => {
+                    let k = *k;
+                    self.decl_member(callee, &ot, m);
+                    let ctor = self.class_member(k, m, |i| i.ctor.clone()).unwrap_or(Ty::Fn(vec![], Box::new(Ty::Void), 0));
+                    self.call_fn(m, &ctor, args, e.span);
+                    self.info.types.insert(callee.id, Ty::ClassDef(k, m.clone()));
+                    return Ty::Class(k, m.clone());
+                }
+                Ty::Prefix(..) => {
+                    let t = self.decl_member(callee, &ot, m).unwrap_or(Ty::Err);
+                    if !matches!(t, Ty::Err) {
+                        self.error(err(callee.span, "widgets are shown with `@`, not called"));
+                    }
+                    return Ty::Err;
+                }
+                _ => {}
+            }
             return self.method_call(&ot, m, args, callee.span);
         }
         let ct = self.expr(callee, None);
@@ -1780,7 +2426,48 @@ impl<'a> Ck<'a> {
         }
     }
 
+    /// Builds an enum case with data: `Token.Num(1)`.
+    fn case_call(&mut self, e: &Expr, f: usize, en: &str, case: &str, fields: Vec<(String, Ty)>, args: &[Expr]) -> Ty {
+        if fields.is_empty() {
+            self.error(err(e.span, format!("case `{case}` carries no data: write `{case}` without parentheses")));
+        }
+        let ps: Vec<Ty> = fields.iter().map(|x| x.1.clone()).collect();
+        self.args(case, &ps, ps.len(), args, e.span);
+        self.info.cases.insert(e.id, CaseRef { owner: Some((f, en.to_string())), case: case.to_string(), fields: fields.into_iter().map(|x| x.0).collect() });
+        Ty::UEnum(f, en.to_string())
+    }
+
     fn builtin_call(&mut self, n: &str, args: &[Expr], span: Span, want: Option<&Ty>) -> Ty {
+        if self.target == Target::Script && WEB_ONLY.contains(&n) {
+            self.error(err(span, format!("`{n}` only works in a page, not with `--target script`")));
+        }
+        match n {
+            "ok" | "err" => {
+                let Some(Ty::Result(okt, errt)) = want else {
+                    for a in args {
+                        self.expr(a, None);
+                    }
+                    if !matches!(want, Some(Ty::Err)) {
+                        self.error(err(span, format!("cannot tell which `result` type `{n}(...)` builds")).note("give it a type, like `let r: result<int, string> = ok(1)`"));
+                    }
+                    return Ty::Err;
+                };
+                let field = if n == "ok" { (**okt).clone() } else { (**errt).clone() };
+                if field == Ty::Void && args.is_empty() {
+                    return want.unwrap().clone();
+                }
+                self.args(n, &[field], 1, args, span);
+                return want.unwrap().clone();
+            }
+            "string" => {
+                self.error(err(span, "`string` is not a function").note("write `x.to_string()` or \"$x\""));
+                for a in args {
+                    self.expr(a, None);
+                }
+                return Ty::Err;
+            }
+            _ => {}
+        }
         match n {
             "after" => return self.after_call(args, span),
             "save" | "load" | "download" | "download_zip" | "pick_files" | "wisp_build" | "wisp_fmt" => {
@@ -1806,7 +2493,7 @@ impl<'a> Ck<'a> {
                 if let ExprKind::Str(segs) = &args[0].kind {
                     if let [StrSeg::Lit(name)] = segs.as_slice() {
                         let entry = &self.prog.files[self.prog.entry];
-                        if name != "base" && !entry.themes.iter().any(|t| t.name.as_deref() == Some(name)) {
+                        if !name.is_empty() && name != "base" && !entry.themes.iter().any(|t| t.name.as_deref() == Some(name)) {
                             self.error(err(args[0].span, format!("the app has no theme named `{name}`")).note("`base` selects the unnamed theme"));
                         }
                     }
@@ -1905,16 +2592,34 @@ impl<'a> Ck<'a> {
             let n = ps.len();
             Ty::Fn(ps, Box::new(r), n)
         };
+        let has_own = matches!(ot, Ty::Class(f, c) if self.class_member(*f, c, |i| i.methods.get(m).cloned()).is_some());
+        if m == "to_string" && !has_own && !matches!(ot, Ty::Err | Ty::Void | Ty::ClassDef(..) | Ty::EnumDef(..) | Ty::WidgetDef(_) | Ty::Prefix(..)) {
+            return self.call_fn(m, &fnt(vec![], Ty::Str), args, span);
+        }
         let sig = match ot {
             Ty::Str => match m {
                 "upper" | "lower" | "trim" => Some(fnt(vec![], Ty::Str)),
-                "contains" => Some(fnt(vec![Ty::Str], Ty::Bool)),
+                "contains" | "starts_with" | "ends_with" => Some(fnt(vec![Ty::Str], Ty::Bool)),
                 "replace" => Some(fnt(vec![Ty::Str, Ty::Str], Ty::Str)),
+                "code" => Some(fnt(vec![Ty::Int], Ty::Int)),
+                "slice" => Some(Ty::Fn(vec![Ty::Int, Ty::Int], Box::new(Ty::Str), 1)),
+                "index_of" => Some(fnt(vec![Ty::Str], Ty::Int)),
+                "split" => Some(fnt(vec![Ty::Str], Ty::List(Box::new(Ty::Str)))),
+                _ => None,
+            },
+            Ty::Result(..) => match m {
+                "is_ok" | "is_err" => Some(fnt(vec![], Ty::Bool)),
                 _ => None,
             },
             Ty::List(t) => {
                 let t = (**t).clone();
+                if m == "join" && t != Ty::Str && t != Ty::Err {
+                    self.error(err(span, format!("`join` works on a `list<string>`, not `list<{t}>`")));
+                    return Ty::Err;
+                }
                 match m {
+                    "slice" => Some(Ty::Fn(vec![Ty::Int, Ty::Int], Box::new(Ty::List(Box::new(t))), 1)),
+                    "join" => Some(fnt(vec![Ty::Str], Ty::Str)),
                     "push" => Some(fnt(vec![t], Ty::Void)),
                     "pop" => Some(fnt(vec![], opt(t))),
                     "insert" => Some(fnt(vec![Ty::Int, t], Ty::Void)),
@@ -1961,6 +2666,7 @@ impl<'a> Ck<'a> {
         let found = match ot {
             Ty::Err => return Ty::Err,
             Ty::Str | Ty::List(_) | Ty::Map(..) if name == "length" => Some(Ty::Int),
+            Ty::Result(..) => None,
             Ty::Class(f, c) => self.class_member(*f, c, |i| i.fields.get(name).map(|x| x.0.clone()).or_else(|| i.getters.get(name).cloned())),
             Ty::Opt(_) => {
                 self.error(err(span, format!("cannot read `{name}` from a value that may be null")).note("check it with `!= null` first"));
@@ -1984,6 +2690,13 @@ impl<'a> Ck<'a> {
                 Ty::Err
             }
         }
+    }
+}
+
+fn view_span(v: &View) -> Span {
+    match v {
+        View::Invoke(i) => i.span,
+        View::Show { span, .. } | View::For { span, .. } | View::Handler { span, .. } => *span,
     }
 }
 
@@ -2014,6 +2727,8 @@ fn returns(body: &[Stmt]) -> bool {
     match body.last().map(|s| &s.kind) {
         Some(StmtKind::Return(_)) => true,
         Some(StmtKind::If(_, a, b)) => returns(a) && returns(b),
+        // a `match` without `else` that compiles covers every case
+        Some(StmtKind::Match(_, arms, els)) => arms.iter().all(|a| returns(&a.body)) && els.as_ref().is_none_or(|b| returns(b)),
         _ => false,
     }
 }

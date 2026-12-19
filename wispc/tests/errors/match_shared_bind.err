@@ -1,0 +1,6 @@
+error: patterns that share an arm cannot bind names
+  --> tests/errors/match_shared_bind.wsp:10:7
+   |
+10 |       P(x), Q(x)
+   |       ^
+note: give each case with data its own arm

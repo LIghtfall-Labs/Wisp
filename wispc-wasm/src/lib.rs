@@ -63,7 +63,19 @@ fn run(op: u32, req: &str) -> String {
         };
     }
     let read = |p: &str| files.get(p).cloned();
-    let prog = match wispc::module::load_vfs(&entry, &read) {
+    // the files directly inside a directory ("" is the top)
+    let list = |dir: &str| -> Vec<String> {
+        files
+            .keys()
+            .filter(|p| p.ends_with(".wsp"))
+            .filter(|p| match p.rsplit_once('/') {
+                Some((d, _)) => d == dir,
+                None => dir.is_empty(),
+            })
+            .cloned()
+            .collect()
+    };
+    let prog = match wispc::module::load_vfs(&entry, &read, &list) {
         Ok(p) => p,
         Err((sm, ds)) => return reply(false, "", &ds, &sm),
     };
@@ -132,7 +144,10 @@ mod tests {
         let bad = "app.wsp\0app.wsp\0widget App\n  @text \"hi\", colr: red\n";
         let r = run(1, bad);
         assert!(r.contains("\"ok\":false") && r.contains("\"line\":2"), "{r}");
-        let imp = "app.wsp\0app.wsp\0import \"./b.wsp\"\nwidget App\n  @B\0b.wsp\0widget B\n  @text \"b\"\n";
+        let imp = "app.wsp\0app.wsp\0import \"./ui\"\nwidget App\n  @B\0ui/b.wsp\0widget B\n  @text \"b\"\n";
+        assert!(run(0, imp).starts_with("{\"ok\":true"), "{}", run(0, imp));
+        let same = "app.wsp\0app.wsp\0widget App\n  @B\0b.wsp\0widget B\n  @text \"b\"\n";
+        assert!(run(0, same).starts_with("{\"ok\":true"), "{}", run(0, same));
         assert!(run(0, imp).starts_with("{\"ok\":true"), "{}", run(0, imp));
     }
 }

@@ -1,0 +1,7 @@
+const start = now()
+
+fn now() -> int
+  return 1
+
+widget A
+  @text "a"

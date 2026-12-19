@@ -1,0 +1,5 @@
+enum E
+  P(x: int = 1)
+
+widget A
+  @text "a"

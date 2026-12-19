@@ -1,4 +1,4 @@
-error: unknown modifier `cmd`; use `ctrl`, `alt` or `shift`
+error: unknown modifier `cmd`; use `ctrl`, `alt`, `shift` or `meta`
  --> tests/errors/key_bad_combo.wsp:3:9
   |
 3 |     key "ctrl+cmd+s"

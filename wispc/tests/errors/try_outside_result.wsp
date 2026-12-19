@@ -1,0 +1,6 @@
+widget A
+  @text "${f()}"
+
+  fn f() -> int
+    let n = try int.parse("1")
+    return n

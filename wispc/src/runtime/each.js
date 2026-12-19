@@ -1,4 +1,4 @@
-$R.each = (p, list, key, row) => {
+$R.each = (p, list, row) => {
   const end = document.createComment("");
   p.append(end);
   let rows = new Map();
@@ -7,10 +7,13 @@ $R.each = (p, list, key, row) => {
   $R.effect(() => {
     const items = [...list()];
     $R.untrack(() => {
-      const uniq = !key && new Set(items).size === items.length;
+      // objects match by identity; numbers, strings and enum values by value when all differ, else by position
+      const val = it => it !== null && typeof it === "object" && "$" in it ? JSON.stringify(it) : it;
+      const vals = items.map(val);
+      const uniq = new Set(vals).size === vals.length;
       const next = new Map(), order = [];
       items.forEach((it, i) => {
-        let k = key ? key($R.sig(it)) : (it !== null && typeof it === "object") || uniq ? it : i;
+        let k = (it !== null && typeof it === "object" && !("$" in it)) ? it : uniq ? vals[i] : i;
         if (next.has(k)) { console.error("wisp: two items in a for loop have the same key", k); k = Symbol() }
         let r = rows.get(k);
         if (r) { rows.delete(k); $R.set(r.s, it) }

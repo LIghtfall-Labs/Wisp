@@ -1,0 +1,5 @@
+error: `break` is only allowed inside a `while` or `for` loop
+ --> tests/errors/break_outside_loop.wsp:5:5
+  |
+5 |     break
+  |     ^^^^^

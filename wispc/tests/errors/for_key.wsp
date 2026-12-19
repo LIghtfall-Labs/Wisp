@@ -1,0 +1,4 @@
+widget A
+  var xs: list<int> = [1]
+  for x in xs, key: x
+    @text "$x"

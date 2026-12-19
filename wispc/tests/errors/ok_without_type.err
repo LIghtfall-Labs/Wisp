@@ -1,0 +1,6 @@
+error: cannot tell which `result` type `ok(...)` builds
+ --> tests/errors/ok_without_type.wsp:5:13
+  |
+5 |     let r = ok(1)
+  |             ^^^^^
+note: give it a type, like `let r: result<int, string> = ok(1)`

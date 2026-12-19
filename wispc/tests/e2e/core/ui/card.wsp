@@ -1,0 +1,5 @@
+import "../data"
+
+widget Card(title: string)
+  @column
+    @text "$title sees ${Store.items.length}", id: seen

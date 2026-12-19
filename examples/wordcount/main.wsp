@@ -1,0 +1,35 @@
+extern "./host/fs.js"
+  fn read_text(path: string) -> result<string, string>
+
+enum Stat
+  Words(n: int)
+  Empty
+
+fn count(text: string) -> Stat
+  var n = 0
+  for part in text.split(" ")
+    if part.trim() == ""
+      continue
+    n += 1
+  return n == 0 ? Stat.Empty : Stat.Words(n)
+
+hidden widget Main
+  fn main(args: list<string>) -> int
+    if args.length != 1
+      print "usage: wc <file>"
+      return 2
+    match read_text(args[0])
+      ok(text)
+        match count(text)
+          Words(n)
+            print "$n words"
+          Empty
+            print "empty file"
+        return 0
+      err(e)
+        print "cannot read: $e"
+        return 1
+
+test "counts words and skips extra spaces"
+  assert count("a  b c") == Stat.Words(3)
+  assert count("   ") == Stat.Empty

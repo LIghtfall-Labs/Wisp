@@ -8,7 +8,16 @@ use crate::ast::{ExprKind, File, StrSeg};
 
 /// A string value of the `app` block, such as its `name`.
 pub fn app_str(f: &File, key: &str) -> Option<String> {
-    match &app_value(f, key)?.kind {
+    value_str(f, app_value(f, key)?)
+}
+
+fn value_str(f: &File, e: &crate::ast::Expr) -> Option<String> {
+    match &e.kind {
+        // `theme.primary`: the default theme's token
+        ExprKind::Member(t, name) if matches!(&t.kind, ExprKind::Name(n) if n == "theme") => {
+            let theme = f.themes.iter().find(|t| t.name.is_none()).or(f.themes.first())?;
+            value_str(f, &theme.tokens.iter().find(|p| p.name == *name)?.value)
+        }
         ExprKind::Str(segs) => Some(lit(segs)),
         ExprKind::Color(c) => Some(format!("#{c}")),
         ExprKind::Name(n) => Some(n.clone()),
@@ -32,7 +41,7 @@ fn lit(segs: &[StrSeg]) -> String {
 }
 
 /// Builds `entry` into `out`. Returns the paths written, relative to `out`.
-pub fn build(entry: &Path, out: &Path, pwa: bool) -> Result<Vec<String>, String> {
+pub fn build(entry: &Path, out: &Path, pwa: bool, release: bool) -> Result<Vec<String>, String> {
     let prog = crate::module::load(entry).map_err(|(src, ds)| src.render_all(&ds))?;
     let dir = entry.parent().unwrap_or(Path::new("."));
     let mut copies: Vec<String> = vec![];
@@ -40,7 +49,8 @@ pub fn build(entry: &Path, out: &Path, pwa: bool) -> Result<Vec<String>, String>
         copies.extend(f.externs.iter().filter_map(|x| crate::module::extern_rel(&prog, k, &x.path)));
     }
     let app = prog.files[prog.entry].clone();
-    let mut html = crate::compile(prog).map_err(|(src, ds)| src.render_all(&ds))?;
+    let checked = crate::check_program(prog).map_err(|(src, ds)| src.render_all(&ds))?;
+    let mut html = crate::codegen::generate_page(&checked, crate::codegen::Opts { release });
     let mut written = vec!["index.html".to_string()];
     let mut extra = vec![];
     if pwa {
@@ -149,7 +159,7 @@ mod tests {
         fs::write(src.join("icon.svg"), "<svg/>").unwrap();
         fs::write(src.join("data.txt"), "data").unwrap();
         let out = src.join("dist");
-        let written = build(&src.join("app.wsp"), &out, true).unwrap();
+        let written = build(&src.join("app.wsp"), &out, true, false).unwrap();
         assert_eq!(written, ["index.html", "data.txt", "host/x.js", "icon.svg", "manifest.webmanifest", "sw.js"]);
         let html = fs::read_to_string(out.join("index.html")).unwrap();
         assert!(html.contains("<title>Demo &quot;App&quot;</title>") || html.contains("<title>Demo \"App\"</title>"), "{html}");
@@ -161,7 +171,7 @@ mod tests {
         assert!(sw.contains("\"host/x.js\"") && sw.contains("\"icon.svg\"") && sw.contains("\"data.txt\""), "{sw}");
         // without an app block, --pwa is refused
         fs::write(src.join("plain.wsp"), "widget P\n  @text \"p\"\n").unwrap();
-        assert!(build(&src.join("plain.wsp"), &out, true).unwrap_err().contains("needs an `app` block"));
+        assert!(build(&src.join("plain.wsp"), &out, true, false).unwrap_err().contains("needs an `app` block"));
         fs::remove_dir_all(&src).unwrap();
     }
 

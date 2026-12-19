@@ -59,7 +59,7 @@ widget Todos
   // Function returning how many todos are not done.
   fn left() -> int
     // Local counter, starting at zero.
-    let n = 0
+    var n = 0
     // Visit every todo.
     for t in items
       // Only count unfinished ones.

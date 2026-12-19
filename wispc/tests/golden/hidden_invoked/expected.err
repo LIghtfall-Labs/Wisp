@@ -1,0 +1,6 @@
+error: `Store` is a hidden widget and renders nothing
+ --> tests/golden/hidden_invoked/app.wsp:2:4
+  |
+2 |   @Store
+  |    ^^^^^
+note: use its members instead, like `Store.something()`

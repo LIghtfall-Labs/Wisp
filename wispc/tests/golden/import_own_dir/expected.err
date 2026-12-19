@@ -1,0 +1,6 @@
+error: a file cannot import its own directory
+ --> tests/golden/import_own_dir/app.wsp:1:1
+  |
+1 | import "../import_own_dir"
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^
+note: widgets in the same directory are visible without an import

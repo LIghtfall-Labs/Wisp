@@ -25,7 +25,7 @@ cd wispc && cargo build --release
 ```
 
 Examples are in [examples/](examples). Other commands: `wisp build`, `check`,
-`fmt`, `new`.
+`test`, `fmt`, `new`.
 
 The language is described in [Wisp-Language-Spec.md](Wisp-Language-Spec.md). The
 grammar the parser implements is in [docs/grammar.md](docs/grammar.md), and every
@@ -60,14 +60,18 @@ cargo build --release
 
 | Command | What it does |
 |---|---|
-| `wisp build app.wsp [-o dir] [--pwa]` | writes `dir/index.html` (default `dist/`) and copies `extern` files. `--pwa` adds a manifest and an offline service worker from the `app` block |
+| `wisp build app.wsp [-o dir] [--pwa] [--release]` | writes `dir/index.html` (default `dist/`) and copies `extern` files. `--pwa` adds a manifest and an offline service worker from the `app` block. `--release` drops runtime checks and minifies |
+| `wisp build main.wsp --target script [-o dir]` | writes `dir/main.js`, one file that runs on Node, Deno and Bun |
 | `wisp run app.wsp [--port n]` | serves the app and the files next to it on localhost; each page load rebuilds |
-| `wisp check app.wsp` | type-checks only |
-| `wisp fmt app.wsp [--check]` | re-indents to 2 spaces per block, trims trailing spaces |
+| `wisp run main.wsp --target script [--runtime r] [-- args]` | builds the script and runs it on Node, Deno or Bun (the first found, or `r`); exits with `main`'s return value |
+| `wisp check app.wsp [--json] [--target script]` | type-checks only. `--json` prints `{"ok", "errors": [{file, line, col, len, code, message, fix}]}` |
+| `wisp test [path]` | runs every `test` block in the `.wsp` files under `path` (default `.`), each in a fresh script, and reports failed `assert`s with `line:col`. Needs Node, Deno or Bun |
+| `wisp fmt [path] [--check]` | re-indents the file, or every `.wsp` file under `path`, to 2 spaces per block and trims trailing spaces |
 | `wisp new name` | creates `name/app.wsp` |
 
-Examples are in [examples/](examples/): `hello`, `counter` (lists, `show`/`else`, imports, styles), `todos` (classes, `for`, `bind`), `themes` (runtime theme switch), `shapes` (inheritance), `layout` (maps, `@children`, `stack`). `examples/counter` is the two-file
-program from section 14 of the spec.
+Examples are in [examples/](examples/): `hello`, `counter` (lists, `show`/`else`, imports, styles), `todos` (classes, `for`, `bind`), `themes` (runtime theme switch), `shapes` (inheritance), `layout` (maps, `@children`, `stack`), `wordcount` (a command-line script with a hidden
+widget, an enum, `match`, `result`, `extern` and a test; spec section 11.3). `examples/counter` is the two-file
+program from an earlier draft of the spec's app example (section 11.2).
 
 ## The compiler in the browser
 
@@ -94,7 +98,11 @@ cargo test
 - `tests/errors/`: one file per diagnostic, with its rendered message.
 - `tests/e2e/`: programs run in headless Edge or Chrome. Scripted clicks and typing
   run, and the resulting DOM is compared with a snapshot. The test is skipped if no
-  Chromium-based browser is installed. Set `WISP_BROWSER` to point at one.
+  Chromium-based browser is installed. Set `WISP_BROWSER` to point at one (as root
+  on Linux, point it at a script that adds `--no-sandbox`).
+- `tests/script.rs` and `tests/script/`: `--target script` programs and `wisp test`,
+  run on the first of Node, Deno and Bun found (or `WISP_RUNTIME`). Skipped when none
+  is installed.
 
 After an intended output change, run `WISP_BLESS=1 cargo test` to rewrite the
 snapshots, then review the diff.
@@ -118,6 +126,25 @@ CSS, JS).
   proxy is emitted only when a program has a reactive list, map or object, and the
   list runtime only when it has a view `for`.
 
+## Wisp Core
+
+The spec describes **Wisp Core** (spec v0.5 Core), and the compiler implements it:
+directory imports with `as` prefixes and same-directory widgets, the `@Root` line,
+`hidden widget`, `enum` and `match`, `result<T,E>` with `ok`, `err` and `try`,
+`break`/`continue`, bit operators, ranges, `0x`/`0b`/`_` literals and `\u{...}`,
+the Core string and list methods, `int.parse`/`float.parse`/`string.from_code`,
+`test`/`assert`/`wisp test`, `--target script`, `wisp check --json` and
+`--release`. Browser services, the frame `message` event and `string.replace` came
+from v0.6 and are kept (spec sections 9.4, 5.2 and 3.4).
+
+Not built yet:
+
+- Revealing a hidden widget's inspector (spec section 12 leaves the syntax open).
+- `comptime`, `macro` and `quote` are reserved words only; the spec says the Rust
+  compiler never implements them (section 9.3).
+- Development builds do not check `extern` values at runtime (section 10.4 lists
+  this as a development check).
+
 ## Where this implementation narrows or interprets the spec
 
 - **Ids become classes.** `id: box` lowers to `class="box_2f9a"`, not
@@ -130,12 +157,26 @@ CSS, JS).
 - **`**` always gives a `float`**, like `/`.
 - **Maps** have `int` or `string` keys. Map literals use names as keys, so they
   are `map<string, V>`.
-- **Built-in methods:**
-  - strings: `length`, `upper()`, `lower()`, `trim()`, `contains(s)`, `replace(a, b)`
-  - lists: `length`, `push`, `pop`, `insert`, `remove_at`, `clear`, `contains`, `index_of`
-  - maps: `length`, `has`, `remove`, `keys()`, `values()`
+- **Built-in methods** are the ones in spec sections 3.4 and 3.5, plus `to_string()`
+  on any value. The full list is in [docs/types.md](docs/types.md).
 - **Function calls take positional arguments only.** Named arguments are for `@`
-  invocations. The spec's dotted `@` targets are not supported.
+  invocations. Enum cases with data are built positionally too: `Rect(2.0, 3.0)`.
+- **Same-directory widgets are found by name.** A file loads a sibling file only if
+  it names that sibling's widget, so unrelated files in the folder are not compiled.
+  Two files in one folder declaring the same widget is an error only when that
+  name is used.
+- **The root widget is only the root.** When a root line names a widget, that
+  widget cannot also be used with `@` inside the page.
+- **`try` unwinds with a JavaScript exception** that the enclosing function catches
+  and returns as its `err`. It is invisible to Wisp code.
+- **`--target script` output is an ES module** when an `extern` file imports
+  something (such as `node:fs`). Node runs it as `main.js` from version 22.7; on
+  older Node, rename it to `main.mjs`.
+- **`--release` minifies by trimming indentation and blank lines.** Names are not
+  shortened.
+- **`wisp check --json` codes** (`W` and four hex digits) are a hash of the message
+  with its quoted names taken out, so a code stays the same for the same kind of
+  error.
 - **Base properties on a user widget**, such as `@Card padding: 8`, wrap it in a
   `div`. If only `color` or event clauses are given, the wrapper is
   `display: contents` and does not affect layout.
@@ -143,6 +184,8 @@ CSS, JS).
 - **`wisp run`** rebuilds when the page is requested, rather than watching files.
 - **`wisp fmt`** only fixes indentation and whitespace. It does not reflow code.
 - **`frame` is sandboxed by default** (`sandbox="allow-scripts"`). `sandbox: false` turns it off, and the value must be a literal.
-- **`key` combinations** take only `ctrl`, `alt` and `shift` as modifiers. `ctrl` also matches Cmd.
+- **`key` on the root widget** listens on the whole page for clauses on the
+  widgets at the top of the root's view; everywhere else a `key` clause listens on
+  its widget, while focus is inside it.
 - **Extern functions and widgets are trusted.** Their declared types are not checked at runtime.
 - **Pages with `extern` use `<script type="module">`**, so they must be served, not opened from `file://`.

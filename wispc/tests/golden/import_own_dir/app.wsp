@@ -1,0 +1,4 @@
+import "../import_own_dir"
+
+widget App
+  @text "a"

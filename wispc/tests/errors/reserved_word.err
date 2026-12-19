@@ -1,0 +1,5 @@
+error: `comptime` is reserved for compile-time code, which comes in a later version of Wisp
+ --> tests/errors/reserved_word.wsp:4:6
+  |
+4 |   fn comptime() -> int
+  |      ^^^^^^^^

@@ -14,6 +14,7 @@ A multi-line text box. Lowers to `<textarea>`. It works like
 | `bind` | reactive `string` `var` | two-way binding |
 | `value` | `string` | one-way value. Pair it with `change` to write back |
 | `placeholder` | `string` | grey hint shown while empty |
+| `rows` | `int` | visible lines of text, when no `height` is given |
 
 Plus the [base properties](README.md#base-properties). No children.
 

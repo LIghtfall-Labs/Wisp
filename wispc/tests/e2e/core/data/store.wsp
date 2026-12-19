@@ -1,0 +1,5 @@
+hidden widget Store
+  var items: list<string> = []
+
+  fn add(s: string)
+    items.push(s)

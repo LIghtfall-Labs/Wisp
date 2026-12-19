@@ -2,7 +2,11 @@
 
 ## Next
 
-- [ ] VS Code TextMate grammar for `.wsp` (spec week 4).
+- [x] Implement Wisp Core (spec v0.5 Core). The README lists the few parts not built.
+- [ ] Reveal a hidden widget's inspector once spec section 12 settles the syntax (`wisp run --show-hidden`).
+- [ ] Check `extern` values against their declared types in development builds (spec section 10.4).
+- [ ] `--release`: shorten names, not just trim whitespace.
+- [ ] VS Code TextMate grammar for `.wsp` (planned in the earlier spec drafts).
 - [ ] `wisp run`: rebuild on file change instead of on page refresh.
 - [ ] `wisp fmt`: reflow code, not just indentation and whitespace.
 - [ ] Pre-render the first state of reactive parts as HTML instead of building it in script.
@@ -11,23 +15,20 @@
 
 ## Known limits
 
-- [ ] A line ending in `>` continues onto the next line, so `fn f() -> map<string,string>` swallows the function body. The layout pass cannot tell a closing type bracket from greater-than.
-
 - [ ] The runtime core grew by about 600 bytes for `key`, `after` and `ext`. It is included whole whenever a page has state. Split it if size matters.
-- [ ] `key` clauses listen on their widget, so a page-wide shortcut fires only while focus is inside it.
+- [ ] "A `key` clause on the root widget" (spec section 5.2) is read as a clause on a widget at the top of the root's view; event clauses directly in a widget body are a compile error.
 
-- [ ] A missing map key reads as `undefined` but is typed `V`, not `V?` (see the `shortcut:` comment in `types.rs`).
+- [ ] Narrowing works on names only: `if m[k] != null` does not narrow `m[k]`; read it into a `let` first.
 - [ ] A raw object pushed into a reactive list is not `===` to the proxy read back, so `contains` is false (see `codegen/mod.rs`).
 - [ ] `theme.x` works only directly as a property value, not inside expressions.
 - [ ] Function calls take positional arguments only.
-- [ ] Dotted `@` targets are not supported.
 - [ ] `bind` supports only `string`.
 
 ## Later (from the spec)
 
-- [ ] Standard library and package manager.
+- [ ] Standard library and package manager (still open in spec section 12).
 - [ ] Browser playground.
-- [ ] Widget inheritance (`extends`).
+- [ ] Widget inheritance is a non-goal in Core (spec section 1.2); classes keep `extends`.
 - [ ] Local themes that add their own tokens.
 - [ ] `bind` for numeric types.
 - [ ] `bigint`.

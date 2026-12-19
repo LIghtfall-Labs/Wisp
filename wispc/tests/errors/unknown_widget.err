@@ -3,4 +3,4 @@ error: unknown widget `Counter`
   |
 2 |   @Counter
   |    ^^^^^^^
-note: import it, for example `import "./counter.wsp"`
+note: put its file in this directory, or import the directory that holds it, like `import "./ui"`

@@ -4,6 +4,7 @@ widget Ide
   var status: string = "idle"
   var pending: int = 0
   var keys: int = 0
+  var last: string = ""
 
   @column spacing: 4
     @textarea bind: notes
@@ -11,12 +12,14 @@ widget Ide
         saved = notes
       key "shift+tab"
         keys += 1
+      key k
+        last = k
       change v
         cancel(pending)
         status = "typing"
         pending = after(50, () => done(v))
     @text "saved: $saved"
-    @text "status: $status, keys: $keys"
+    @text "status: $status, keys: $keys, last: $last"
     @scroll height: 30
       @text "a"
       @text "b"

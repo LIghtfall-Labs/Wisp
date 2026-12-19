@@ -1,0 +1,6 @@
+error: a `const` needs a value known at compile time
+ --> tests/errors/const_not_constant.wsp:1:15
+  |
+1 | const start = now()
+  |               ^^^^^
+note: use `let` for a value computed when the program runs

@@ -1,0 +1,5 @@
+@Main
+
+// never rendered: the root line starts the page at Main
+widget App
+  @text "not the root"

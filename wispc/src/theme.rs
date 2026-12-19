@@ -1,4 +1,4 @@
-//! Theme lowering (spec 12.3): the global theme becomes custom properties on
+//! Theme lowering (spec 7.6): the global theme becomes custom properties on
 //! `:root`, and a local theme becomes custom properties on the widget's wrapper.
 
 use crate::ast::{Expr, ExprKind, Theme};

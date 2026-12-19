@@ -13,7 +13,7 @@ const MAX_INTERP_NEST: u32 = 32;
 /// Operators that, at the end of a line, continue the statement onto the next line.
 const CONT_OPS: &[&str] = &[
     "+", "-", "*", "/", "%", "**", "<", "<=", ">", ">=", "==", "!=", "=", "+=", "-=", "*=", "/=",
-    "%=", "?", ":", "=>", ".", ",",
+    "%=", "?", ":", "=>", ".", ",", "&", "|", "^", "<<", ">>", "..",
 ];
 const CONT_KWS: &[&str] = &["and", "or", "not", "is", "in"];
 
@@ -141,6 +141,8 @@ impl Lx {
             return Ok(());
         }
         let continues = match self.out.last().map(|t| &t.t) {
+            // `>` that closes a type's `<` on this line (`-> map<string,int>`) ends the line
+            Some(T::Op(o @ (">" | ">>"))) => !self.closes_type_bracket(o),
             Some(T::Op(o)) => CONT_OPS.contains(o),
             Some(T::Kw(k)) => CONT_KWS.contains(k),
             _ => false,
@@ -152,6 +154,21 @@ impl Lx {
             self.push(T::Newline, span);
         }
         self.line_start()
+    }
+
+    /// Does the `>` or `>>` that ends this line close a `<` opened earlier on the same line?
+    fn closes_type_bracket(&self, last: &str) -> bool {
+        let mut open: i32 = 0;
+        for t in self.out.iter().rev().skip(1) {
+            match &t.t {
+                T::Newline | T::Indent | T::Dedent => break,
+                T::Op("<") => open += 1,
+                T::Op(">") => open -= 1,
+                T::Op(">>") => open -= 2,
+                _ => {}
+            }
+        }
+        open >= if last == ">>" { 2 } else { 1 }
     }
 
     /// Looks past blank and `//` comment lines for a line whose code starts with `.`.
@@ -282,6 +299,9 @@ impl Lx {
             self.bump();
         }
         let s: String = self.c[s0..self.i].iter().collect();
+        if RESERVED.contains(&s.as_str()) {
+            return T::Reserved(RESERVED.iter().find(|k| **k == s).unwrap());
+        }
         match KEYWORDS.iter().find(|k| **k == s) {
             Some(k) => T::Kw(k),
             None => T::Ident(s),
@@ -289,9 +309,15 @@ impl Lx {
     }
 
     fn number(&mut self, start: Span) -> Result<(), Diag> {
+        if self.peek() == Some('0') && matches!(self.peek_at(1), Some('x' | 'X' | 'b' | 'B')) {
+            return self.radix_number(start);
+        }
         let s0 = self.i;
+        // digits with `_` separators: a `_` must sit between two digits
         let digits = |lx: &mut Lx| {
-            while lx.peek().is_some_and(|c| c.is_ascii_digit()) {
+            while lx.peek().is_some_and(|c| c.is_ascii_digit())
+                || (lx.peek() == Some('_') && lx.peek_at(1).is_some_and(|c| c.is_ascii_digit()) && lx.i > 0 && lx.c[lx.i - 1].is_ascii_digit())
+            {
                 lx.bump();
             }
         };
@@ -318,7 +344,7 @@ impl Lx {
             return Err(err(self.here(), "unexpected letter after a number")
                 .note("numbers have no units: a bare number used as a size means pixels"));
         }
-        let text: String = self.c[s0..self.i].iter().collect();
+        let text: String = self.c[s0..self.i].iter().filter(|c| **c != '_').collect();
         let span = self.span_from(start);
         let t = if float {
             match text.parse::<f64>() {
@@ -333,6 +359,38 @@ impl Lx {
         };
         self.push(t, span);
         Ok(())
+    }
+
+    /// `0xff` or `0b1010`, with optional `_` separators.
+    fn radix_number(&mut self, start: Span) -> Result<(), Diag> {
+        self.bump();
+        let hex = matches!(self.bump(), 'x' | 'X');
+        let radix = if hex { 16 } else { 2 };
+        let mut text = String::new();
+        while let Some(c) = self.peek() {
+            if c.is_digit(radix) {
+                text.push(c);
+            } else if c == '_' && !text.is_empty() && self.peek_at(1).is_some_and(|d| d.is_digit(radix)) {
+            } else {
+                break;
+            }
+            self.bump();
+        }
+        if text.is_empty() || self.peek().is_some_and(ident_char) {
+            while self.peek().is_some_and(ident_char) {
+                self.bump();
+            }
+            let what = if hex { "hex digits (0-9, a-f)" } else { "binary digits (0 or 1)" };
+            return Err(err(self.span_from(start), "invalid number literal").note(format!("expected {what}")));
+        }
+        let span = self.span_from(start);
+        match i64::from_str_radix(&text, radix) {
+            Ok(n) => {
+                self.push(T::Int(n), span);
+                Ok(())
+            }
+            Err(_) => Err(err(span, "integer is too large")),
+        }
     }
 
     fn color(&mut self, start: Span) -> Result<(), Diag> {
@@ -374,7 +432,13 @@ impl Lx {
                         Some('t') => '\t',
                         Some('r') => '\r',
                         Some(c @ ('\\' | '"' | '\'' | '$')) => c,
-                        _ => return Err(err(at, "unknown escape sequence").note("valid escapes: \\n \\t \\r \\\\ \\\" \\' \\$")),
+                        Some('u') => {
+                            self.bump();
+                            let c = self.unicode_escape(at)?;
+                            lit.push(c);
+                            continue;
+                        }
+                        _ => return Err(err(at, "unknown escape sequence").note("valid escapes: \\n \\t \\r \\\\ \\\" \\' \\$ \\u{1F600}")),
                     };
                     self.bump();
                     lit.push(e);
@@ -410,6 +474,25 @@ impl Lx {
         }
         self.push(T::Str(parts), self.span_from(start));
         Ok(())
+    }
+
+    /// After `\\u`: `{hex}` with 1 to 6 digits naming a Unicode scalar value.
+    fn unicode_escape(&mut self, at: Span) -> Result<char, Diag> {
+        let bad = |s: Span| err(s, "invalid unicode escape").note("write it like \\u{1F600}, with 1 to 6 hex digits");
+        if self.peek() != Some('{') {
+            return Err(bad(at));
+        }
+        self.bump();
+        let mut hex = String::new();
+        while let Some(c) = self.peek().filter(|c| c.is_ascii_hexdigit()) {
+            hex.push(c);
+            self.bump();
+        }
+        if self.peek() != Some('}') || hex.is_empty() || hex.len() > 6 {
+            return Err(bad(at));
+        }
+        self.bump();
+        u32::from_str_radix(&hex, 16).ok().and_then(char::from_u32).ok_or_else(|| bad(at))
     }
 
     /// After `${`: finds the matching `}` and lexes the code between.
@@ -464,7 +547,7 @@ mod tests {
             .iter()
             .map(|t| match &t.t {
                 T::Ident(s) => s.clone(),
-                T::Kw(k) | T::Op(k) => k.to_string(),
+                T::Kw(k) | T::Op(k) | T::Reserved(k) => k.to_string(),
                 T::Int(n) => n.to_string(),
                 T::Float(f) => format!("{f:?}"),
                 T::Str(_) => "STR".into(),

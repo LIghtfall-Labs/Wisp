@@ -11,7 +11,9 @@ widget Ide
         wisp_build("main", files, (html: string, ps: list<Problem>) => done(html, ps))
     @button "format"
       click
-        wisp_fmt(files["main"], (out: string, ps: list<Problem>) => done(out, ps))
+        let src = files["main"]
+        if src != null
+          wisp_fmt(src, (out: string, ps: list<Problem>) => done(out, ps))
     @button "export"
       click
         download("index.html", built)
@@ -31,4 +33,6 @@ widget Ide
 
   fn merge(got: map<string,string>)
     for k in got.keys()
-      files[k] = got[k]
+      let v = got[k]
+      if v != null
+        files[k] = v

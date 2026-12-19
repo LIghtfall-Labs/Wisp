@@ -2,7 +2,7 @@
 
 Wisp has two loops for ordinary code, `for` and `while`, and one for the view,
 a view `for` that draws one widget per item. This page covers all three. It
-follows section 7.6 of `Wisp-Language-Spec.md`.
+follows sections 6.1 and 6.3 of `Wisp-Language-Spec.md`.
 
 ## 1. `for` in code
 
@@ -11,7 +11,7 @@ item and draws nothing:
 
 ```
 fn left() -> int
-  let n = 0
+  var n = 0
   for t in items
     if not t.done
       n += 1
@@ -25,10 +25,26 @@ What it can loop over:
 | `list<T>` | each item, a `T` |
 | `map<K,V>` | each key, a `K`. Read the value with `m[k]` |
 | `string` | each character, a `string` |
+| `a..b` | each `int` from `a` up to, not including, `b` |
 
 Anything else is a compile error: ``cannot loop over a `int` ``.
 
 The loop variable is read-only, and it exists only inside the loop's block.
+
+`for i in 0..10` counts without building a list. Outside a `for`, `a..b` is a
+`list<int>`.
+
+`break` leaves the innermost loop and `continue` skips to its next round. Both
+are compile errors outside a `while` or `for`:
+
+```
+for i in 0..100
+  if i % 2 == 0
+    continue
+  if i > 9
+    break
+  print i
+```
 
 ## 2. `while`
 
@@ -36,7 +52,7 @@ The loop variable is read-only, and it exists only inside the loop's block.
 must be a `bool`.
 
 ```
-let i = 0
+var i = 0
 while i < 5
   print i
   i += 1
@@ -65,23 +81,16 @@ When the list changes, Wisp keeps each row attached to its own item:
 - For lists of objects and class instances, each item is its own key. Removing
   an item from the middle removes just that row, and the other rows keep their
   state, such as typed text and focus.
+- Enum values are matched by value, so a list of `Shape.Dot` and `Shape.Circle(1.0)`
+  keeps its rows when it is rebuilt.
 - For `list<int>` and `list<string>`, rows are matched by value when the values
-  are unique, and by position otherwise.
-- To choose the key yourself, add `key:`:
+  are unique, and by position otherwise. To keep rows stable for repeated plain
+  values, wrap each in a class.
 
-```
-for todo in todos, key: todo.id
-  @text todo.title
-```
-
-Two items with the same key in one list is a runtime error in development
-builds.
+A view `for` takes no `key:` argument: Core removed it.
 
 ## 4. Not supported
 
-- `break` and `continue`. Use a `while` with a condition, or `return` from a
-  function.
-- Number ranges such as `for i in 0..10`. Use a `while` with a counter.
 - `while` in the view. Only `for` can draw widgets.
 - `if` in the view. Use `show` and `hide`.
 

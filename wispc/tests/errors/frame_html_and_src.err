@@ -1,0 +1,5 @@
+error: a `frame` shows either `html` or `src`, not both
+ --> tests/errors/frame_html_and_src.wsp:2:3
+  |
+2 |   @frame html: "x", src: "a.html"
+  |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

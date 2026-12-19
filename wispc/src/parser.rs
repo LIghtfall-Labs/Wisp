@@ -3,7 +3,7 @@
 
 use crate::ast::*;
 use crate::diag::{err, Diag, Span};
-use crate::token::{describe, StrPart, Token, T};
+use crate::token::{describe, StrPart, Token, EVENTS, T};
 
 type R<X> = Result<X, Diag>;
 
@@ -76,6 +76,7 @@ impl<'a> P<'a> {
         match self.peek().clone() {
             T::Ident(s) => Ok((s, self.bump().span)),
             T::Kw(k) => Err(self.unexpected(what).note(format!("`{k}` is a keyword and cannot be used as a name"))),
+            T::Reserved(k) => Err(err(self.span(), format!("`{k}` is reserved for compile-time code, which comes in a later version of Wisp"))),
             _ => Err(self.unexpected(what)),
         }
     }
@@ -157,8 +158,8 @@ impl<'a> P<'a> {
     // ---- top level ----
 
     fn file(&mut self) -> R<File> {
-        let mut f = File { imports: vec![], externs: vec![], app: None, themes: vec![], widgets: vec![], items: vec![], styles: None };
-        // 0: imports and externs, 1: themes and app, 2: widget and helpers, 3: after styles
+        let mut f = File::empty();
+        // 0: imports and externs, 1: app, root line and themes, 2: widget and helpers, 3: tests, 4: after styles
         let mut stage = 0;
         loop {
             // `extern` and `app` are not keywords, so they stay usable as names elsewhere.
@@ -171,10 +172,15 @@ impl<'a> P<'a> {
                 (T::Kw(k), _) => Some(*k),
                 (T::Ident(s), T::Str(_)) if s == "extern" => Some("extern"),
                 (T::Ident(s), T::Newline) if s == "app" => Some("app"),
+                (T::Op("@"), _) => Some("@"),
                 _ => None,
             };
-            if stage == 3 {
+            if stage == 4 {
                 return Err(err(self.span(), "the `styles` block must be the last thing in the file"));
+            }
+            if stage == 3 && !matches!(kw, Some("test" | "styles")) {
+                return Err(err(self.span(), "`test` blocks come after the widget and its helpers")
+                    .note("only more tests and the `styles` block may follow a test"));
             }
             match kw {
                 Some("import") => {
@@ -201,6 +207,31 @@ impl<'a> P<'a> {
                     let props = self.props_block(start)?;
                     f.app = Some(App { props, span: start });
                 }
+                Some("@") => {
+                    if stage > 1 {
+                        return Err(err(self.span(), "the root line `@Name` must come right after the imports")
+                            .note("@ invocations inside the app belong in a widget's view"));
+                    }
+                    let at = self.bump().span;
+                    let (name, nspan) = self.ident("a widget name after `@`")?;
+                    if !matches!(self.peek(), T::Newline | T::Eof) {
+                        return Err(err(self.span(), "the root line takes no arguments")
+                            .note("give the root widget's parameters default values instead"));
+                    }
+                    self.end_line()?;
+                    if f.root.is_some() {
+                        return Err(err(at, "a file can have only one root line"));
+                    }
+                    stage = 1;
+                    f.root = Some((name, at.to(nspan)));
+                }
+                Some("test") => {
+                    stage = 3;
+                    let start = self.bump().span;
+                    let (name, _) = self.plain_string("a test name", "a test name string, like \"adds numbers\"")?;
+                    let body = self.stmt_block(start)?;
+                    f.tests.push(TestDecl { name, body, span: start });
+                }
                 Some("theme") => {
                     if stage > 1 {
                         return Err(err(self.span(), "`theme` blocks must come before the widget and its helpers"));
@@ -218,7 +249,7 @@ impl<'a> P<'a> {
                     f.themes.push(Theme { name, tokens, span: start });
                 }
                 Some("styles") => {
-                    stage = 3;
+                    stage = 4;
                     let start = self.bump().span;
                     let mut rules = vec![];
                     self.block(start, |p| {
@@ -253,7 +284,7 @@ impl<'a> P<'a> {
 
     fn import(&mut self) -> R<Import> {
         let start = self.bump().span;
-        let (path, pspan) = self.plain_string("an import path", "a file path string, like \"./counter.wsp\"")?;
+        let (path, pspan) = self.plain_string("an import path", "a directory path string, like \"./ui\"")?;
         let alias = if self.at_kw("as") {
             self.bump();
             Some(self.ident("a name after `as`")?.0)
@@ -298,9 +329,13 @@ impl<'a> P<'a> {
 
     fn top_item(&mut self, f: &mut File) -> R<()> {
         match self.peek() {
-            T::Kw("widget") => {
+            T::Kw("widget") | T::Kw("hidden") => {
                 let w = self.widget()?;
                 f.widgets.push(w);
+            }
+            T::Kw("enum") => {
+                let e = self.enum_decl()?;
+                f.items.push(Item::Enum(e));
             }
             T::Kw("fn") => {
                 let d = self.fn_decl(false)?;
@@ -326,7 +361,7 @@ impl<'a> P<'a> {
                     .note("use `let` or `const` for a file-level value"))
             }
             T::Kw("static") => return Err(err(self.span(), "`static fn` belongs inside the widget")),
-            _ => return Err(self.unexpected("a declaration (`widget`, `fn`, `class`, `const`, `let` or `print`)")),
+            _ => return Err(self.unexpected("a declaration (`widget`, `fn`, `class`, `enum`, `const`, `let` or `print`)")),
         }
         Ok(())
     }
@@ -334,15 +369,37 @@ impl<'a> P<'a> {
     // ---- widgets and views ----
 
     fn widget(&mut self) -> R<Widget> {
-        let start = self.bump().span;
+        let start = self.span();
+        let hidden = self.at_kw("hidden");
+        if hidden {
+            self.bump();
+            if !self.at_kw("widget") {
+                return Err(self.unexpected("`widget` after `hidden`"));
+            }
+        }
+        self.bump();
         let (name, nspan) = self.ident("a widget name")?;
         let params = if self.eat_op("(") { self.params_until_close()? } else { vec![] };
-        let mut w = Widget { name, params, vars: vec![], fns: vec![], view: vec![], span: start.to(nspan) };
+        let mut w = Widget {
+            hidden,
+            name,
+            params,
+            vars: vec![],
+            fns: vec![],
+            classes: vec![],
+            enums: vec![],
+            view: vec![],
+            span: start.to(nspan),
+        };
         let mut vars = vec![];
         let mut fns = vec![];
         let mut view = vec![];
+        let mut classes = vec![];
+        let mut enums = vec![];
         self.block(start, |p| {
             match p.peek() {
+                T::Kw("class") => classes.push(p.class()?),
+                T::Kw("enum") => enums.push(p.enum_decl()?),
                 T::Kw("var") | T::Kw("let") | T::Kw("const") => {
                     vars.push(p.var_decl()?);
                     p.end_line()?;
@@ -366,7 +423,26 @@ impl<'a> P<'a> {
         w.vars = vars;
         w.fns = fns;
         w.view = view;
+        w.classes = classes;
+        w.enums = enums;
         Ok(w)
+    }
+
+    fn enum_decl(&mut self) -> R<EnumDecl> {
+        let start = self.bump().span;
+        let (name, nspan) = self.ident("an enum name")?;
+        let mut cases: Vec<Case> = vec![];
+        self.block(start, |p| {
+            let (cname, cspan) = p.ident("a case name")?;
+            let fields = if p.eat_op("(") { p.params_until_close()? } else { vec![] };
+            if let Some(f) = fields.iter().find(|f| f.default.is_some()) {
+                return Err(err(f.span, "enum case fields cannot have default values"));
+            }
+            p.end_line()?;
+            cases.push(Case { name: cname, fields, span: cspan });
+            Ok(())
+        })?;
+        Ok(EnumDecl { name, cases, span: start.to(nspan) })
     }
 
     fn view_item(&mut self) -> R<View> {
@@ -391,45 +467,27 @@ impl<'a> P<'a> {
                 let (var, _) = self.ident("a loop variable name")?;
                 self.expect_kw("in")?;
                 let iter = self.expr()?;
-                let key = if self.eat_op(",") {
-                    match self.peek() {
-                        T::Ident(k) if k == "key" => {
-                            self.bump();
-                        }
-                        _ => return Err(self.unexpected("`key:`")),
-                    }
-                    self.expect_op(":")?;
-                    Some(self.expr()?)
+                if self.at_op(",") {
+                    return Err(err(self.span(), "a view `for` takes no `key:` argument")
+                        .note("objects match by identity; to keep rows stable for repeated plain values, wrap them in a class"));
+                }
+                let body = self.view_block(start)?;
+                View::For { var, iter, body, span: start }
+            }
+            T::Ident(k) if EVENTS.contains(&k.as_str()) && matches!(self.peek_n(1), T::Ident(_) | T::Newline | T::Str(_)) => {
+                let event = *EVENTS.iter().find(|e| **e == k).unwrap();
+                let start = self.bump().span;
+                let combo = if event == "key" && matches!(self.peek(), T::Str(_)) {
+                    Some(self.plain_string("a key combination", "a key combination, like \"ctrl+s\"")?)
                 } else {
                     None
                 };
-                let body = self.view_block(start)?;
-                View::For { var, iter, key, body, span: start }
-            }
-            T::Kw(ev @ ("click" | "hover" | "change" | "submit")) => {
-                let event = *ev;
-                let start = self.bump().span;
                 let param = match self.peek().clone() {
-                    T::Ident(s) => Some((s, self.bump().span)),
+                    T::Ident(s) if combo.is_none() => Some((s, self.bump().span)),
                     _ => None,
                 };
                 let body = self.stmt_block(start)?;
-                View::Handler { event, param, combo: None, body, span: start }
-            }
-            T::Ident(k) if k == "message" && matches!(self.peek_n(1), T::Ident(_) | T::Newline) => {
-                let start = self.bump().span;
-                let param = match self.peek().clone() {
-                    T::Ident(s) => Some((s, self.bump().span)),
-                    _ => None,
-                };
-                let body = self.stmt_block(start)?;
-                View::Handler { event: "message", param, combo: None, body, span: start }
-            }
-            T::Ident(k) if k == "key" && matches!(self.peek_n(1), T::Str(_)) => {
-                let start = self.bump().span;
-                let combo = self.plain_string("a key combination", "a key combination, like \"ctrl+s\"")?;
-                let body = self.stmt_block(start)?;
-                View::Handler { event: "key", param: None, combo: Some(combo), body, span: start }
+                View::Handler { event, param, combo, body, span: start }
             }
             T::Kw("if") => {
                 return Err(err(self.span(), "`if` cannot contain @ invocations")
@@ -443,9 +501,11 @@ impl<'a> P<'a> {
 
     fn invoke(&mut self) -> R<Invoke> {
         let start = self.bump().span;
-        let (name, target_span) = self.ident("a widget name after `@`")?;
-        if self.at_op(".") {
-            return Err(err(self.span(), "dotted @ targets are not supported yet"));
+        let (mut name, mut target_span) = self.ident("a widget name after `@`")?;
+        while self.eat_op(".") {
+            let (part, ps) = self.ident("a widget name after `.`")?;
+            name = format!("{name}.{part}");
+            target_span = target_span.to(ps);
         }
         let mut args: Vec<Arg> = vec![];
         if !matches!(self.peek(), T::Newline | T::Eof | T::Dedent) {
@@ -539,11 +599,18 @@ impl<'a> P<'a> {
             TypeExpr::Fn { params, ret, span: start.to(self.prev) }
         } else {
             // `widget` is a keyword and also the type of widget values
-            let (name, span) = if self.at_kw("widget") {
+            let (mut name, mut span) = if self.at_kw("widget") {
                 ("widget".to_string(), self.bump().span)
             } else {
                 self.ident("a type")?
             };
+            // a type declared in a widget: `Ast.Expr`
+            while self.at_op(".") && matches!(self.peek_n(1), T::Ident(_)) {
+                self.bump();
+                let (part, ps) = self.ident("a type name")?;
+                name = format!("{name}.{part}");
+                span = span.to(ps);
+            }
             let mut args = vec![];
             if self.eat_op("<") {
                 loop {
@@ -555,7 +622,17 @@ impl<'a> P<'a> {
                 if self.at_op(">=") {
                     return Err(err(self.span(), "put a space between `>` and `=`"));
                 }
-                self.expect_op(">")?;
+                if self.at_op(">>") {
+                    // `list<list<int>>`: take one `>` and leave the other
+                    let i = self.i;
+                    self.t[i].t = T::Op(">");
+                    self.t[i].span.col += 1;
+                    self.t[i].span.offset += 1;
+                    self.t[i].span.len = 1;
+                    self.prev = self.t[i].span;
+                } else {
+                    self.expect_op(">")?;
+                }
             }
             let nullable = self.eat_op("?");
             TypeExpr::Named { name, args, nullable, span: span.to(self.prev) }
@@ -676,6 +753,27 @@ impl<'a> P<'a> {
                 self.end_line()?;
                 StmtKind::Print(e)
             }
+            T::Kw(k @ ("break" | "continue")) => {
+                let k = *k;
+                self.bump();
+                self.end_line()?;
+                if k == "break" {
+                    StmtKind::Break
+                } else {
+                    StmtKind::Continue
+                }
+            }
+            T::Kw("assert") => {
+                self.bump();
+                let cond = self.expr()?;
+                let msg = if self.eat_op(",") { Some(self.expr()?) } else { None };
+                self.end_line()?;
+                StmtKind::Assert(cond, msg)
+            }
+            T::Kw("match") => self.match_stmt()?,
+            T::Kw("class") | T::Kw("enum") => {
+                return Err(err(start, "classes and enums are declared at the top level of a file or in a widget body"))
+            }
             T::Op("@") => {
                 return Err(err(start, "@ invocations can only appear in a widget's view")
                     .note("to show widgets conditionally use `show`, not `if`"))
@@ -723,6 +821,76 @@ impl<'a> P<'a> {
         Ok(StmtKind::If(cond, then, els))
     }
 
+    fn match_stmt(&mut self) -> R<StmtKind> {
+        let start = self.bump().span;
+        let subject = self.expr()?;
+        let mut arms: Vec<Arm> = vec![];
+        let mut els: Option<Vec<Stmt>> = None;
+        self.block(start, |p| {
+            if els.is_some() {
+                return Err(err(p.span(), "the `else` arm must be the last arm of a `match`"));
+            }
+            if p.at_kw("else") {
+                let s = p.bump().span;
+                els = Some(p.stmt_block(s)?);
+                return Ok(());
+            }
+            let s = p.span();
+            let mut pats = vec![p.pattern()?];
+            while p.eat_op(",") {
+                pats.push(p.pattern()?);
+            }
+            let body = p.stmt_block(s)?;
+            arms.push(Arm { pats, body, span: s });
+            Ok(())
+        })?;
+        Ok(StmtKind::Match(subject, arms, els))
+    }
+
+    fn pattern(&mut self) -> R<Pattern> {
+        let s = self.span();
+        match self.peek().clone() {
+            T::Int(n) => {
+                self.bump();
+                Ok(Pattern::Int(n, s))
+            }
+            T::Op("-") if matches!(self.peek_n(1), T::Int(_)) => {
+                self.bump();
+                let T::Int(n) = self.bump().t else { unreachable!() };
+                Ok(Pattern::Int(-n, s.to(self.prev)))
+            }
+            T::Str(_) => {
+                let (text, sp) = self.plain_string("a string pattern", "a string")?;
+                Ok(Pattern::Str(text, sp))
+            }
+            T::Ident(_) => {
+                let (mut name, mut span) = self.ident("a case name")?;
+                // `Token.Ident(n)`: the enum name may be written
+                while self.at_op(".") {
+                    self.bump();
+                    let (part, ps) = self.ident("a case name")?;
+                    name = part;
+                    span = span.to(ps);
+                }
+                let binds = if self.eat_op("(") {
+                    let mut bs = vec![];
+                    while !self.eat_op(")") {
+                        let (b, bs_span) = self.ident("a name to bind, or `_`")?;
+                        bs.push(if b == "_" { None } else { Some((b, bs_span)) });
+                        if !self.at_op(")") {
+                            self.expect_op(",")?;
+                        }
+                    }
+                    Some(bs)
+                } else {
+                    None
+                };
+                Ok(Pattern::Case { name, binds, span: span.to(self.prev) })
+            }
+            _ => Err(self.unexpected("a pattern: a case name, a number or a string")),
+        }
+    }
+
     // ---- expressions ----
 
     fn mk(&mut self, kind: ExprKind, span: Span) -> Expr {
@@ -731,6 +899,13 @@ impl<'a> P<'a> {
 
     pub fn expr(&mut self) -> R<Expr> {
         self.enter()?;
+        if self.at_kw("try") {
+            let s = self.bump().span;
+            let inner = self.expr()?;
+            let span = s.to(inner.span);
+            self.leave();
+            return Ok(self.mk(ExprKind::Try(Box::new(inner)), span));
+        }
         let c = self.binary(0)?;
         let e = if self.eat_op("?") {
             let a = self.expr()?;
@@ -752,9 +927,14 @@ impl<'a> P<'a> {
             T::Kw("is") => ("is", 3),
             T::Kw("in") => ("in", 3),
             T::Op(o @ ("<" | "<=" | ">" | ">=" | "==" | "!=")) => (o, 3),
-            T::Op(o @ ("+" | "-")) => (o, 4),
-            T::Op(o @ ("*" | "/" | "%")) => (o, 5),
-            T::Op("**") => ("**", 6),
+            T::Op("|") => ("|", 4),
+            T::Op("^") => ("^", 5),
+            T::Op("&") => ("&", 6),
+            T::Op(o @ ("<<" | ">>")) => (o, 7),
+            T::Op("..") => ("..", 8),
+            T::Op(o @ ("+" | "-")) => (o, 9),
+            T::Op(o @ ("*" | "/" | "%")) => (o, 10),
+            T::Op("**") => ("**", 11),
             _ => return None,
         })
     }
@@ -899,6 +1079,9 @@ impl<'a> P<'a> {
                 self.expect_op(")")?;
                 return Ok(inner);
             }
+            T::Reserved(k) => {
+                return Err(err(s, format!("`{k}` is reserved for compile-time code, which comes in a later version of Wisp")));
+            }
             other => {
                 return Err(err(s, format!("expected an expression, found {}", describe(&other))));
             }
@@ -973,7 +1156,7 @@ mod tests {
 
     #[test]
     fn widget_view() {
-        let src = "widget C(start: int = 0)\n  var n = start\n  @column spacing: 4\n    @text \"n\", size: 2\n    @button \"+\"\n      click\n        n += 1\n    show n > 9\n      @text \"big\"\n    else\n      @text \"small\"\n    for x in xs, key: x\n      @text x\n";
+        let src = "widget C(start: int = 0)\n  var n = start\n  @column spacing: 4\n    @text \"n\", size: 2\n    @button \"+\"\n      click\n        n += 1\n    show n > 9\n      @text \"big\"\n    else\n      @text \"small\"\n    for x in xs\n      @text x\n";
         let f = parse_src(src).unwrap();
         let w = &f.widgets[0];
         assert_eq!(w.params.len(), 1);
@@ -983,12 +1166,12 @@ mod tests {
         assert_eq!(col.body.len(), 4);
         assert!(matches!(&col.body[1], View::Invoke(b) if matches!(b.body[0], View::Handler { event: "click", .. })));
         assert!(matches!(&col.body[2], View::Show { els, .. } if els.len() == 1));
-        assert!(matches!(&col.body[3], View::For { key: Some(_), .. }));
+        assert!(matches!(&col.body[3], View::For { .. }));
     }
 
     #[test]
     fn file_order_and_styles() {
-        let f = parse_src("import \"./a.wsp\" as B\ntheme\n  gap: 8\nwidget A\n  @B\nstyles\n  x\n    size: 2\n").unwrap();
+        let f = parse_src("import \"./a\" as B\ntheme\n  gap: 8\nwidget A\n  @B\nstyles\n  x\n    size: 2\n").unwrap();
         assert_eq!(f.imports[0].alias.as_deref(), Some("B"));
         assert_eq!(f.styles.unwrap().rules[0].props[0].name, "size");
         assert_eq!(parse_err("widget A\n  @text \"a\"\nstyles\n  x\n    size: 2\nfn f()\n  return\n"), "the `styles` block must be the last thing in the file");
@@ -1028,10 +1211,10 @@ widget A
         assert!(parse_src("fn f(key: int, app: int, extern: int) -> int
   return key + app + extern
 ").is_ok());
-        assert!(parse_src("widget A
+        assert_eq!(parse_err("widget A
   for x in xs, key: x
     @text x
-").is_ok());
+"), "a view `for` takes no `key:` argument");
         assert_eq!(parse_err("widget A
   @text \"a\"
 extern \"./x.js\"

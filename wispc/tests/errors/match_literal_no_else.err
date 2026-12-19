@@ -1,0 +1,5 @@
+error: a `match` on `int` values needs an `else` arm
+ --> tests/errors/match_literal_no_else.wsp:5:11
+  |
+5 |     match n
+  |           ^

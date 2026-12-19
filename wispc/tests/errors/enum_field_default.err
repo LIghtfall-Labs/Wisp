@@ -1,0 +1,5 @@
+error: enum case fields cannot have default values
+ --> tests/errors/enum_field_default.wsp:2:5
+  |
+2 |   P(x: int = 1)
+  |     ^

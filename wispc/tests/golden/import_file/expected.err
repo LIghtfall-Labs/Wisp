@@ -1,0 +1,6 @@
+error: an import names a directory, not a file
+ --> tests/golden/import_file/app.wsp:1:1
+  |
+1 | import "./card.wsp"
+  | ^^^^^^^^^^^^^^^^^^^
+note: write `import "./ui"`; widgets in the same directory need no import

@@ -1,0 +1,6 @@
+error: `try` is only allowed in a function that returns a `result`
+ --> tests/errors/try_outside_result.wsp:5:13
+  |
+5 |     let n = try int.parse("1")
+  |             ^^^^^^^^^^^^^^^^^^
+note: handle the error here with `match`, or make this function return a `result`

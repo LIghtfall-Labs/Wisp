@@ -12,10 +12,27 @@ pub struct File {
     /// The `app` block (name, icons, ...) used by `wisp build --pwa`.
     pub app: Option<App>,
     pub themes: Vec<Theme>,
+    /// `@Home`: the entry file's choice of root widget (spec 4.4).
+    pub root: Option<(String, Span)>,
     pub widgets: Vec<Widget>,
     /// Helpers attached to the widget, in source order.
     pub items: Vec<Item>,
+    pub tests: Vec<TestDecl>,
     pub styles: Option<Styles>,
+}
+
+impl File {
+    pub fn empty() -> File {
+        File { imports: vec![], externs: vec![], app: None, themes: vec![], root: None, widgets: vec![], items: vec![], tests: vec![], styles: None }
+    }
+}
+
+/// `test "name"` with a block of statements (spec 9.2).
+#[derive(Debug, Clone)]
+pub struct TestDecl {
+    pub name: String,
+    pub body: Vec<Stmt>,
+    pub span: Span,
 }
 
 #[derive(Debug, Clone)]
@@ -80,16 +97,37 @@ pub struct StyleRule {
 pub enum Item {
     Fn(FnDecl),
     Class(ClassDecl),
+    Enum(EnumDecl),
     Var(VarDecl),
     Print(Expr),
 }
 
+/// `enum Name` with its cases; a case may carry data (spec 3.9).
+#[derive(Debug, Clone)]
+pub struct EnumDecl {
+    pub name: String,
+    pub cases: Vec<Case>,
+    pub span: Span,
+}
+
+#[derive(Debug, Clone)]
+pub struct Case {
+    pub name: String,
+    pub fields: Vec<Param>,
+    pub span: Span,
+}
+
 #[derive(Debug, Clone)]
 pub struct Widget {
+    /// `hidden widget`: logic only, one instance, renders nothing (spec 4.5).
+    pub hidden: bool,
     pub name: String,
     pub params: Vec<Param>,
     pub vars: Vec<VarDecl>,
     pub fns: Vec<FnDecl>,
+    /// Classes and enums declared in the widget body: types other files reach through the widget's name.
+    pub classes: Vec<ClassDecl>,
+    pub enums: Vec<EnumDecl>,
     pub view: Vec<View>,
     pub span: Span,
 }
@@ -154,7 +192,7 @@ pub struct ClassDecl {
 pub enum View {
     Invoke(Invoke),
     Show { negate: bool, cond: Expr, then: Vec<View>, els: Vec<View>, span: Span },
-    For { var: String, iter: Expr, key: Option<Expr>, body: Vec<View>, span: Span },
+    For { var: String, iter: Expr, body: Vec<View>, span: Span },
     /// `combo` is the key combination of a `key "ctrl+s"` clause, normalised by the checker.
     Handler { event: &'static str, param: Option<(String, Span)>, combo: Option<(String, Span)>, body: Vec<Stmt>, span: Span },
 }
@@ -162,7 +200,7 @@ pub enum View {
 #[derive(Debug, Clone)]
 pub struct Invoke {
     pub id: Id,
-    /// `None` for `@children`.
+    /// `None` for `@children`. A prefixed target is written with its dot: `ui.Counter`.
     pub target: Option<String>,
     pub target_span: Span,
     pub args: Vec<Arg>,
@@ -190,11 +228,40 @@ pub enum StmtKind {
     While(Expr, Vec<Stmt>),
     For(String, Expr, Vec<Stmt>),
     Return(Option<Expr>),
+    Break,
+    Continue,
+    Match(Expr, Vec<Arm>, Option<Vec<Stmt>>),
+    /// `assert cond` or `assert cond, "message"`
+    Assert(Expr, Option<Expr>),
     Print(Expr),
     Assign(Expr, &'static str, Expr),
     /// `x++` / `x--`
     Step(Expr, &'static str),
     Expr(Expr),
+}
+
+/// One arm of a `match`: patterns separated by commas, then a block.
+#[derive(Debug, Clone)]
+pub struct Arm {
+    pub pats: Vec<Pattern>,
+    pub body: Vec<Stmt>,
+    pub span: Span,
+}
+
+#[derive(Debug, Clone)]
+pub enum Pattern {
+    /// A case, with names for its fields (`None` for `_`), or no list at all.
+    Case { name: String, binds: Option<Vec<Option<(String, Span)>>>, span: Span },
+    Int(i64, Span),
+    Str(String, Span),
+}
+
+impl Pattern {
+    pub fn span(&self) -> Span {
+        match self {
+            Pattern::Case { span, .. } | Pattern::Int(_, span) | Pattern::Str(_, span) => *span,
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -225,6 +292,8 @@ pub enum ExprKind {
     List(Vec<Expr>),
     Map(Vec<(String, Expr)>),
     Lambda(Vec<Param>, Box<Expr>),
+    /// `try expr`: unwraps an `ok`, or returns the `err` from the function.
+    Try(Box<Expr>),
 }
 
 #[derive(Debug, Clone)]

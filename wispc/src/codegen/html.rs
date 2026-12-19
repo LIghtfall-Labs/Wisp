@@ -156,7 +156,7 @@ impl<'a> Gen<'a> {
             match (el.name, name, &v) {
                 ("text" | "textarea", "value", _) | ("button" | "link", "label", _) => content = esc(&v.display()),
                 ("frame", "html", _) => attrs.push(("srcdoc", v.display())),
-                (_, "value" | "placeholder" | "href" | "alt" | "src", _) => attrs.push((name, v.display())),
+                (_, "value" | "placeholder" | "href" | "alt" | "src" | "rows", _) => attrs.push((name, v.display())),
                 ("image", "width" | "height", Value::Int(_)) => attrs.push((name, v.display())),
                 _ => style.push((name, v)),
             }
@@ -178,6 +178,9 @@ impl<'a> Gen<'a> {
             return None;
         }
         let w = &self.c.prog.files[k].widgets[0];
+        if super::js::has_effects(w) {
+            return None;
+        }
         let mut env = Env::new();
         let mut base: Vec<&Arg> = vec![];
         let mut positional = 0;
