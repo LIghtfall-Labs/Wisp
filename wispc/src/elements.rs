@@ -13,6 +13,8 @@ pub enum PT {
     Align,
     Main,
     Cross,
+    /// `scroll`'s `direction`
+    Dir,
     Id,
     Bind,
     /// x / y / right / bottom: only under a `stack`
@@ -61,11 +63,23 @@ pub const ELEMENTS: &[Element] = &[
         name: "textarea",
         tag: "textarea",
         positional: None,
-        props: &[("value", PT::Str), ("bind", PT::Bind), ("placeholder", PT::Str)],
+        props: &[("value", PT::Str), ("bind", PT::Bind), ("placeholder", PT::Str), ("rows", PT::Int)],
         children: false,
     },
-    Element { name: "frame", tag: "iframe", positional: None, props: &[("html", PT::Str), ("sandbox", PT::Bool)], children: false },
-    Element { name: "scroll", tag: "div", positional: None, props: FLEX, children: true },
+    Element {
+        name: "frame",
+        tag: "iframe",
+        positional: None,
+        props: &[("html", PT::Str), ("src", PT::Str), ("sandbox", PT::Bool)],
+        children: false,
+    },
+    Element {
+        name: "scroll",
+        tag: "div",
+        positional: None,
+        props: &[("direction", PT::Dir), ("spacing", PT::Int), ("main_align", PT::Main), ("cross_align", PT::Cross)],
+        children: true,
+    },
     Element { name: "column", tag: "div", positional: None, props: FLEX, children: true },
     Element { name: "row", tag: "div", positional: None, props: FLEX, children: true },
     Element { name: "stack", tag: "div", positional: None, props: &[], children: true },
@@ -84,17 +98,16 @@ pub fn prop_type(el: Option<&Element>, name: &str) -> Option<PT> {
         .map(|p| p.1)
 }
 
-pub const ALIGN: &[&str] = &[
-    "top_left", "top_center", "top_right", "center_left", "center", "center_right", "bottom_left", "bottom_center",
-    "bottom_right",
-];
+pub const ALIGN: &[&str] = &["center", "top_left", "top", "top_right", "left", "right", "bottom_left", "bottom", "bottom_right"];
 pub const MAIN: &[&str] = &["start", "center", "end", "space_between", "space_around", "space_evenly"];
 pub const CROSS: &[&str] = &["start", "center", "end", "stretch"];
+pub const DIRECTION: &[&str] = &["vertical", "horizontal", "both"];
 
 pub fn enum_values(kind: &str) -> &'static [&'static str] {
     match kind {
         "alignment" => ALIGN,
         "main_align" => MAIN,
+        "direction" => DIRECTION,
         _ => CROSS,
     }
 }
@@ -107,7 +120,7 @@ pub const NAMED_COLORS: &[&str] = &[
 ];
 
 /// Normalises a `key` clause combination: `"Shift+Ctrl+S"` -> `"ctrl+shift+s"`.
-/// Modifiers come first in the order ctrl, alt, shift; `ctrl` also matches Cmd on macOS.
+/// Modifiers come first in the order ctrl, alt, shift, meta (spec 5.2).
 pub fn key_combo(s: &str) -> Result<String, String> {
     let parts: Vec<String> = s.split('+').map(|p| p.trim().to_lowercase()).collect();
     let (key, mods) = parts.split_last().unwrap();
@@ -126,12 +139,12 @@ pub fn key_combo(s: &str) -> Result<String, String> {
         }
     }
     if let Some(bad) = mods.iter().find(|m| !MODIFIERS.contains(&m.as_str())) {
-        return Err(format!("unknown modifier `{bad}`; use `ctrl`, `alt` or `shift`"));
+        return Err(format!("unknown modifier `{bad}`; use `ctrl`, `alt`, `shift` or `meta`"));
     }
     Ok(out + key)
 }
 
-const MODIFIERS: [&str; 3] = ["ctrl", "alt", "shift"];
+const MODIFIERS: [&str; 4] = ["ctrl", "alt", "shift", "meta"];
 
 #[cfg(test)]
 mod tests {
@@ -148,5 +161,6 @@ mod tests {
         assert!(key_combo("ctrl").is_err());
         assert!(key_combo("ctrl+ctrl+s").is_err());
         assert!(key_combo("cmd+s").is_err());
+        assert_eq!(key_combo("meta+shift+z").unwrap(), "shift+meta+z");
     }
 }

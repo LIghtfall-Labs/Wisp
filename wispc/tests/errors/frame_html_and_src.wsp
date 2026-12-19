@@ -1,0 +1,2 @@
+widget A
+  @frame html: "x", src: "a.html"

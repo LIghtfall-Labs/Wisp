@@ -1,0 +1,5 @@
+error: `&` works only on `int`s, not `float` and `int`
+ --> tests/errors/bits_on_float.wsp:2:12
+  |
+2 |   @text "${1.5 & 2}"
+  |            ^^^^^^^

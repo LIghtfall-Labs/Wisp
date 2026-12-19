@@ -1,5 +1,5 @@
-error: cannot find `tests/golden/missing_import/nope.wsp`
+error: cannot find any .wsp files in `tests/golden/missing_import/nope/`
  --> tests/golden/missing_import/app.wsp:1:1
   |
-1 | import "./nope.wsp"
-  | ^^^^^^^^^^^^^^^^^^^
+1 | import "./nope"
+  | ^^^^^^^^^^^^^^^

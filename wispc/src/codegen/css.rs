@@ -142,6 +142,11 @@ pub fn decls(el: Option<&str>, name: &str, v: &Value) -> Decls {
         "spacing" => one("gap", px(v)),
         "main_align" => one("justify-content", flex_pos(&v.display()).into()),
         "cross_align" => one("align-items", flex_pos(&v.display()).into()),
+        "direction" => match v.display().as_str() {
+            "horizontal" => vec![("flex-direction", "row".into()), ("overflow-x", "auto".into()), ("overflow-y", "hidden".into())],
+            "both" => one("overflow", "auto".into()),
+            _ => vec![("overflow-x", "hidden".into()), ("overflow-y", "auto".into())],
+        },
         "alignment" => {
             let (vert, hor) = split_align(&v.display());
             match el {

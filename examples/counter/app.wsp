@@ -1,5 +1,5 @@
-// Pull in the Counter widget (and its theme/styles) from the sibling file.
-import "./counter.wsp"
+// Counter (with its theme and styles) lives in counter.wsp next to this file;
+// widgets in the same folder need no import.
 
 // The default theme: named tokens other code reads as theme.<name>.
 theme

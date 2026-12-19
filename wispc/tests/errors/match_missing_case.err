@@ -1,0 +1,6 @@
+error: this `match` does not cover `Amber`
+  --> tests/errors/match_missing_case.wsp:10:11
+   |
+10 |     match l
+   |           ^
+note: add an arm for each, or an `else` arm

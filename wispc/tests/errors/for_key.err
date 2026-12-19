@@ -1,0 +1,6 @@
+error: a view `for` takes no `key:` argument
+ --> tests/errors/for_key.wsp:3:14
+  |
+3 |   for x in xs, key: x
+  |              ^
+note: objects match by identity; to keep rows stable for repeated plain values, wrap them in a class

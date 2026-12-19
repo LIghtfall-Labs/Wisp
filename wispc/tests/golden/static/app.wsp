@@ -1,5 +1,3 @@
-import "./card.wsp"
-
 theme
   accent: #e11d48
   gap: 12

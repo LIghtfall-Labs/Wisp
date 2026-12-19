@@ -1,0 +1,15 @@
+enum Light
+  Red
+  Amber
+  Green
+
+widget A
+  @text name(Red)
+
+  fn name(l: Light) -> string
+    match l
+      Red
+        return "stop"
+      Green
+        return "go"
+    return ""

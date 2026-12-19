@@ -1,0 +1,2 @@
+hidden widget Store
+  var n: int = 0

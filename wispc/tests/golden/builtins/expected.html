@@ -41,12 +41,26 @@ const $R = (() => {
   const txt = (e, f) => effect(() => { e.textContent = f() });
   const prop = (e, k, f) => effect(() => { const v = f(); if (e[k] !== v) e[k] = v });
   const css = (e, k, f) => effect(() => e.style.setProperty(k, f()));
-  const on = (e, ev, f) => e.addEventListener(ev, x => batch(() => f(x)));
+  // handlers run as the widget instance that registered them, so timers they start end with it
+  const as = (o, f) => { const po = owner; owner = o; try { return batch(f) } finally { owner = po } };
+  const on = (e, ev, f) => { const o = owner; e.addEventListener(ev, x => as(o, () => f(x))) };
   const hover = (e, f) => { on(e, "mouseenter", () => f(true)); on(e, "mouseleave", () => f(false)) };
-  const enter = (e, f) => e.addEventListener("keydown", x => { if (x.key === "Enter") batch(f) });
-  const combo = x => (x.ctrlKey || x.metaKey ? "ctrl+" : "") + (x.altKey ? "alt+" : "") + (x.shiftKey ? "shift+" : "") + (x.key === " " ? "space" : x.key.toLowerCase());
-  const key = (e, k, f) => e.addEventListener("keydown", x => { if (combo(x) === k) { x.preventDefault(); batch(f) } });
-  const after = (ms, f) => setTimeout(() => batch(f), ms);
+  const enter = (e, f) => { const o = owner; e.addEventListener("keydown", x => { if (x.key === "Enter") as(o, f) }) };
+  const mods = ["Control", "Alt", "Shift", "Meta"];
+  const combo = x => (x.ctrlKey ? "ctrl+" : "") + (x.altKey ? "alt+" : "") + (x.shiftKey ? "shift+" : "") + (x.metaKey ? "meta+" : "") + (x.key === " " ? "space" : x.key.toLowerCase());
+  function key(e, k, f) {
+    const o = owner;
+    const h = x => { if (mods.includes(x.key)) return; const c = combo(x); if (k === null) as(o, () => f(c)); else if (c === k) { x.preventDefault(); as(o, f) } };
+    e.addEventListener("keydown", h);
+    if (e === document) onDispose(() => e.removeEventListener("keydown", h));
+  }
+  function after(ms, f) {
+    const o = owner;
+    let d = null;
+    const t = setTimeout(() => { if (d) { const i = o.owned.indexOf(d); if (i >= 0) o.owned.splice(i, 1) } as(o, f) }, ms);
+    if (o) { d = () => clearTimeout(t); o.owned.push(d) }
+    return t;
+  }
   function message(e, f) { const h = x => { if (x.source === e.contentWindow && typeof x.data === "string") batch(() => f(x.data)) }; addEventListener("message", h); onDispose(() => removeEventListener("message", h)) }
   function ext(e, w, props) {
     let inst = null;
@@ -102,7 +116,7 @@ const $R = (() => {
   }
   $R.reactive = wrap;
 })();
-$R.each = (p, list, key, row) => {
+$R.each = (p, list, row) => {
   const end = document.createComment("");
   p.append(end);
   let rows = new Map();
@@ -111,10 +125,13 @@ $R.each = (p, list, key, row) => {
   $R.effect(() => {
     const items = [...list()];
     $R.untrack(() => {
-      const uniq = !key && new Set(items).size === items.length;
+      // objects match by identity; numbers, strings and enum values by value when all differ, else by position
+      const val = it => it !== null && typeof it === "object" && "$" in it ? JSON.stringify(it) : it;
+      const vals = items.map(val);
+      const uniq = new Set(vals).size === vals.length;
       const next = new Map(), order = [];
       items.forEach((it, i) => {
-        let k = key ? key($R.sig(it)) : (it !== null && typeof it === "object") || uniq ? it : i;
+        let k = (it !== null && typeof it === "object" && !("$" in it)) ? it : uniq ? vals[i] : i;
         if (next.has(k)) { console.error("wisp: two items in a for loop have the same key", k); k = Symbol() }
         let r = rows.get(k);
         if (r) { rows.delete(k); $R.set(r.s, it) }
@@ -252,7 +269,10 @@ function Ide$0($parent, $p, $kids) {
   }
   function merge(got) {
     for (const k of Object.keys(got)) {
-      $R.get(files)[k] = got[k];
+      let v = got[k];
+      if ((v != null)) {
+        $R.get(files)[k] = v;
+      }
     }
   }
   const files = $R.sig($R.reactive($S.load("project", $R.map({"main": "widget A"}))));
@@ -271,7 +291,10 @@ function Ide$0($parent, $p, $kids) {
     const $e2 = $R.el($f, "button", "");
     $e2.textContent = "format";
     $R.on($e2, "click", () => {
-      $W.fmt($R.get(files)["main"], ((out, ps) => done(out, ps)));
+      let src = $R.get(files)["main"];
+      if ((src != null)) {
+        $W.fmt(src, ((out, ps) => done(out, ps)));
+      }
     });
   });
   $R.at(3, ($f) => {
@@ -290,7 +313,7 @@ function Ide$0($parent, $p, $kids) {
     });
   });
   $R.at(5, ($f) => {
-    $R.each($f, () => $R.get(problems), null, ($f, p) => {
+    $R.each($f, () => $R.get(problems), ($f, p) => {
       const $e5 = $R.el($f, "span", "");
       $R.txt($e5, () => ("" + ($R.get(p).file) + ":" + ($R.get(p).line) + ":" + ($R.get(p).col) + " " + ($R.get(p).msg)));
     });

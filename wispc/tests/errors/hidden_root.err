@@ -1,0 +1,6 @@
+error: the app's root widget cannot be a hidden widget
+ --> tests/errors/hidden_root.wsp:1:1
+  |
+1 | hidden widget A
+  | ^^^^^^^^^^^^^^^
+note: build a script with `--target script`

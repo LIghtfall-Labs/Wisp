@@ -63,9 +63,17 @@ horizontal]`) or four (`[top, right, bottom, left]`).
 |---|---|---|
 | `click` | every element | none |
 | `hover` | every element | optional `bool`, `true` on enter |
-| `key "ctrl+s"` | every element, while focus is inside it | none |
+| `key "ctrl+s"` | every element, while focus is inside it | none; the browser's default action for that combination is prevented |
+| `key k` | every element, while focus is inside it | the combination as a `string`, such as `"shift+tab"` |
 | `change` | `input`, `textarea` | the new `string` |
 | `submit` | `input` (Enter pressed) | none |
 | `message` | `frame` | the `string` the page sent |
+
+A combination lists its modifiers first, in the order `ctrl`, `alt`, `shift`,
+`meta` (Cmd on a Mac): `"ctrl+s"`, `"shift+meta+z"`, `"escape"`. A `key` clause
+on a widget at the top of the root widget's view listens on the whole page.
+
+Timers that an event clause starts with `after` are cancelled when its widget is
+removed from the page.
 
 An event clause that isn't valid for the element is a compile error.

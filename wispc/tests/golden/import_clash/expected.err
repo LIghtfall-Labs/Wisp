@@ -1,0 +1,6 @@
+error: `Card` is declared in both `tests/golden/import_clash/a/card.wsp` and `tests/golden/import_clash/b/card.wsp`
+ --> tests/golden/import_clash/app.wsp:2:1
+  |
+2 | import "./b"
+  | ^^^^^^^^^^^^
+note: import one of the directories with `as`, like `import "./ui" as ui`

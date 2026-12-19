@@ -8,6 +8,8 @@ press("s");
 console.log("after plain s: " + document.querySelectorAll("span")[0].textContent);
 press("S", { ctrlKey: true, shiftKey: true });
 press("s", { metaKey: true });
+console.log("after meta+s: " + document.querySelectorAll("span")[0].textContent);
+press("s", { ctrlKey: true });
 press("Tab", { shiftKey: true });
 const f = document.querySelector("iframe");
 console.log("sandbox: " + f.getAttribute("sandbox") + ", srcdoc: " + f.srcdoc);

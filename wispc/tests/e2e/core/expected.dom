@@ -1,0 +1,20 @@
+<div class="w-col c0">
+<span class="count_b66d">items: 2</span>
+<button>add</button>
+<div class="w-col">
+<span class="seen_9631">card sees 2</span>
+</div>
+<button>hide ticker</button>
+<button>run</button>
+<span>circle 1</span>
+<span>rect 2</span>
+<span>dot</span>
+<span>eq true true</span>
+<span>ok 2</span>
+<span>err odd 3</span>
+<span>total 16 bits 255 125 6</span>
+<span>str a|b|c el 2 W</span>
+<span>parse true true</span>
+</div>
+<pre id="log">count: items: 2
+seen: card sees 2</pre>

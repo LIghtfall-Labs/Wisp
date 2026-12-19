@@ -30,7 +30,7 @@ widget Todos
       draft = ""
 
   fn left() -> int
-    let n = 0
+    var n = 0
     for t in items
       if not t.done
         n += 1

@@ -1,0 +1,4 @@
+import "./card.wsp"
+
+widget App
+  @text "a"

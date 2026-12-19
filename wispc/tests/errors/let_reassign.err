@@ -1,0 +1,6 @@
+error: cannot assign to `n`
+ --> tests/errors/let_reassign.wsp:8:5
+  |
+8 |     n = 2
+  |     ^
+note: `let` and `const` cannot be reassigned; declare it with `var` to change it

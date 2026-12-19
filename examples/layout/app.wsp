@@ -1,6 +1,5 @@
 // Conditional views, maps, children slots, a stack and a user widget.
-// Import the Panel widget from the sibling file.
-import "./panel.wsp"
+// Panel comes from panel.wsp: widgets in the same folder need no import.
 
 // The root widget of this program.
 widget Layout

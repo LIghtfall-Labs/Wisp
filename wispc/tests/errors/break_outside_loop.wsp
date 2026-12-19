@@ -1,0 +1,6 @@
+widget A
+  @text f()
+
+  fn f() -> string
+    break
+    return ""

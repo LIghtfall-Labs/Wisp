@@ -1,4 +1,4 @@
-import "./nope.wsp"
+import "./nope"
 
 widget App
   @text "x"

@@ -1,4 +1,4 @@
-import "./b.wsp"
+import "./ui"
 
-widget A
-  @B
+widget App
+  @Card

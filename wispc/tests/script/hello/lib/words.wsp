@@ -1,0 +1,10 @@
+hidden widget Words
+  fn count(s: string) -> int
+    var n = 0
+    for w in s.split(" ")
+      if w != ""
+        n += 1
+    return n
+
+test "count skips empty words"
+  assert Words.count("a  b") == 2

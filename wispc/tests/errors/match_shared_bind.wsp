@@ -1,0 +1,11 @@
+enum E
+  P(x: int)
+  Q(x: int)
+
+widget A
+  @text f(P(1))
+
+  fn f(e: E) -> string
+    match e
+      P(x), Q(x)
+        return "$x"

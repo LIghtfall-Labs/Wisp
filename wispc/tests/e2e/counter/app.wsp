@@ -1,5 +1,3 @@
-import "./counter.wsp"
-
 theme
   primary: #4f46e5
   surface: #f4f4f8

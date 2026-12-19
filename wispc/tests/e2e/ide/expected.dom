@@ -2,7 +2,7 @@
 <textarea>
 </textarea>
 <span>saved: second</span>
-<span>status: rebuilt second, keys: 1</span>
+<span>status: rebuilt second, keys: 1, last: shift+tab</span>
 <div class="w-scroll c1">
 <span>a</span>
 <span>b</span>
@@ -11,5 +11,6 @@
 </iframe>
 </div>
 <pre id="log">after plain s: saved: nothing
+after meta+s: saved: nothing
 sandbox: allow-scripts, srcdoc: <b>second</b>
 scroll overflow: auto</pre>

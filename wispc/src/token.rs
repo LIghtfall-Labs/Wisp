@@ -8,6 +8,8 @@ pub enum T {
     Str(Vec<StrPart>),
     Color(String),
     Kw(&'static str),
+    /// `comptime`, `macro` or `quote`: reserved, not usable yet.
+    Reserved(&'static str),
     Op(&'static str),
     Newline,
     Indent,
@@ -29,15 +31,27 @@ pub struct Token {
     pub span: Span,
 }
 
+/// Keywords (spec 2.1). Event names, `key`, `message`, `extern` and `app` are contextual
+/// words, recognised only where they start a clause or a top-level block.
 pub const KEYWORDS: &[&str] = &[
-    "widget", "show", "hide", "else", "for", "in", "if", "while", "return", "class", "extends",
-    "super", "this", "static", "get", "set", "construct", "var", "let", "const", "fn", "true",
-    "false", "null", "is", "and", "or", "not", "import", "as", "print", "theme", "styles", "click",
-    "change", "submit", "hover",
+    "widget", "hidden", "show", "hide", "else", "for", "in", "if", "while", "break", "continue", "return",
+    "match", "enum", "class", "extends", "super", "this", "static", "get", "set", "construct", "var", "let",
+    "const", "fn", "true", "false", "null", "is", "and", "or", "not", "import", "as", "print", "theme",
+    "styles", "test", "assert", "try",
 ];
 
-pub const OPS2: &[&str] = &["**", "<=", ">=", "==", "!=", "+=", "-=", "*=", "/=", "%=", "++", "--", "=>", "->"];
-pub const OPS1: &[&str] = &["+", "-", "*", "/", "%", "<", ">", "=", "?", ":", ".", ",", "(", ")", "[", "]", "{", "}", "@"];
+/// Reserved for compile-time code and macros, which ship after self-hosting (spec 9.3).
+pub const RESERVED: &[&str] = &["comptime", "macro", "quote"];
+
+/// Event clause names, contextual inside an invocation block.
+pub const EVENTS: &[&str] = &["click", "hover", "change", "submit", "key", "message"];
+
+pub const OPS2: &[&str] = &[
+    "**", "<=", ">=", "==", "!=", "+=", "-=", "*=", "/=", "%=", "++", "--", "=>", "->", "<<", ">>", "..",
+];
+pub const OPS1: &[&str] = &[
+    "+", "-", "*", "/", "%", "<", ">", "=", "?", ":", ".", ",", "(", ")", "[", "]", "{", "}", "@", "&", "|", "^",
+];
 
 pub fn describe(t: &T) -> String {
     match t {
@@ -46,7 +60,7 @@ pub fn describe(t: &T) -> String {
         T::Float(n) => format!("`{n}`"),
         T::Str(_) => "a string".into(),
         T::Color(c) => format!("`#{c}`"),
-        T::Kw(k) | T::Op(k) => format!("`{k}`"),
+        T::Kw(k) | T::Op(k) | T::Reserved(k) => format!("`{k}`"),
         T::Newline => "end of line".into(),
         T::Indent => "an indented block".into(),
         T::Dedent => "end of block".into(),

@@ -1,0 +1,8 @@
+widget A
+  @button "b"
+    click
+      go()
+
+  fn go()
+    let n = 1
+    n = 2

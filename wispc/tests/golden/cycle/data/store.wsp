@@ -1,0 +1,4 @@
+import "../ui"
+
+hidden widget Store
+  let name: string = "store"

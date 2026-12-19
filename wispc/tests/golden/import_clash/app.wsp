@@ -1,0 +1,5 @@
+import "./a"
+import "./b"
+
+widget App
+  @Card

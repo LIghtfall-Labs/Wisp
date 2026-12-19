@@ -41,12 +41,26 @@ const $R = (() => {
   const txt = (e, f) => effect(() => { e.textContent = f() });
   const prop = (e, k, f) => effect(() => { const v = f(); if (e[k] !== v) e[k] = v });
   const css = (e, k, f) => effect(() => e.style.setProperty(k, f()));
-  const on = (e, ev, f) => e.addEventListener(ev, x => batch(() => f(x)));
+  // handlers run as the widget instance that registered them, so timers they start end with it
+  const as = (o, f) => { const po = owner; owner = o; try { return batch(f) } finally { owner = po } };
+  const on = (e, ev, f) => { const o = owner; e.addEventListener(ev, x => as(o, () => f(x))) };
   const hover = (e, f) => { on(e, "mouseenter", () => f(true)); on(e, "mouseleave", () => f(false)) };
-  const enter = (e, f) => e.addEventListener("keydown", x => { if (x.key === "Enter") batch(f) });
-  const combo = x => (x.ctrlKey || x.metaKey ? "ctrl+" : "") + (x.altKey ? "alt+" : "") + (x.shiftKey ? "shift+" : "") + (x.key === " " ? "space" : x.key.toLowerCase());
-  const key = (e, k, f) => e.addEventListener("keydown", x => { if (combo(x) === k) { x.preventDefault(); batch(f) } });
-  const after = (ms, f) => setTimeout(() => batch(f), ms);
+  const enter = (e, f) => { const o = owner; e.addEventListener("keydown", x => { if (x.key === "Enter") as(o, f) }) };
+  const mods = ["Control", "Alt", "Shift", "Meta"];
+  const combo = x => (x.ctrlKey ? "ctrl+" : "") + (x.altKey ? "alt+" : "") + (x.shiftKey ? "shift+" : "") + (x.metaKey ? "meta+" : "") + (x.key === " " ? "space" : x.key.toLowerCase());
+  function key(e, k, f) {
+    const o = owner;
+    const h = x => { if (mods.includes(x.key)) return; const c = combo(x); if (k === null) as(o, () => f(c)); else if (c === k) { x.preventDefault(); as(o, f) } };
+    e.addEventListener("keydown", h);
+    if (e === document) onDispose(() => e.removeEventListener("keydown", h));
+  }
+  function after(ms, f) {
+    const o = owner;
+    let d = null;
+    const t = setTimeout(() => { if (d) { const i = o.owned.indexOf(d); if (i >= 0) o.owned.splice(i, 1) } as(o, f) }, ms);
+    if (o) { d = () => clearTimeout(t); o.owned.push(d) }
+    return t;
+  }
   function message(e, f) { const h = x => { if (x.source === e.contentWindow && typeof x.data === "string") batch(() => f(x.data)) }; addEventListener("message", h); onDispose(() => removeEventListener("message", h)) }
   function ext(e, w, props) {
     let inst = null;
@@ -81,6 +95,7 @@ const $R = (() => {
   const int = s => Math.trunc(num(s));
   return { sig, get, set, batch, effect, root, untrack, onDispose, el, txt, prop, css, on, hover, enter, key, after, message, ext, bind, show, at, theme, px, box, map, num, int };
 })();
+import { read_file as read_file$0, CodeEditor as CodeEditor$0 } from "./host/editor.js";
 function App$0($parent, $p, $kids) {
   const $root = $parent;
   function set_text(s) {
@@ -99,7 +114,6 @@ function App$0($parent, $p, $kids) {
     $R.ext($e2, CodeEditor$0, {value: () => $R.get(text), changed: () => ((s) => set_text(s))});
   });
 }
-import { read_file as read_file$0, CodeEditor as CodeEditor$0 } from "./host/editor.js";
 App$0(null, {}, null);
 </script>
 </body>
