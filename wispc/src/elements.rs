@@ -1,4 +1,4 @@
-//! The V1 element table (spec section 10) and property types (section 7.4).
+//! The element table (spec section 4.7) and base property types (section 4.6).
 
 /// Property value kinds.
 #[derive(Clone, Copy, Debug, PartialEq)]

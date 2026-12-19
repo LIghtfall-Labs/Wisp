@@ -1,7 +1,7 @@
 # Wisp types
 
 This page lists every type a Wisp variable, parameter or return value can have.
-It follows section 5 of `Wisp-Language-Spec.md`. The type checker that enforces
+It follows section 3 of `Wisp-Language-Spec.md`. The type checker that enforces
 it is `wispc/src/types.rs`.
 
 ## 1. Declarations

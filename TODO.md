@@ -2,7 +2,8 @@
 
 ## Next
 
-- [ ] VS Code TextMate grammar for `.wsp` (spec week 4).
+- [ ] Implement Wisp Core (spec v0.5 Core). The README lists what is missing.
+- [ ] VS Code TextMate grammar for `.wsp` (planned in the earlier spec drafts).
 - [ ] `wisp run`: rebuild on file change instead of on page refresh.
 - [ ] `wisp fmt`: reflow code, not just indentation and whitespace.
 - [ ] Pre-render the first state of reactive parts as HTML instead of building it in script.
@@ -25,9 +26,9 @@
 
 ## Later (from the spec)
 
-- [ ] Standard library and package manager.
+- [ ] Standard library and package manager (still open in spec section 12).
 - [ ] Browser playground.
-- [ ] Widget inheritance (`extends`).
+- [ ] Widget inheritance is a non-goal in Core (spec section 1.2); classes keep `extends`.
 - [ ] Local themes that add their own tokens.
 - [ ] `bind` for numeric types.
 - [ ] `bigint`.

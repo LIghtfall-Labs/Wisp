@@ -1,6 +1,6 @@
 # Wisp grammar
 
-This is the grammar the `wispc` parser implements. It follows section 13 of
+This is the grammar the `wispc` parser implements. It follows section 11.1 of
 `Wisp-Language-Spec.md`. Where the implementation narrows or clarifies the spec,
 the note says so. The parser is hand-written recursive descent with a Pratt loop
 for binary operators. This file is a reference, not a generator input.

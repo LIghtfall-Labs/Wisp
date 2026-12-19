@@ -1,4 +1,4 @@
-//! Style lowering (spec 11.4): property values become CSS declarations, collected
+//! Style lowering (spec 7.6): property values become CSS declarations, collected
 //! into deduplicated classes.
 
 use std::collections::BTreeSet;

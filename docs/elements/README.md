@@ -2,7 +2,7 @@
 
 Built-in elements are shown with `@`, like user widgets: `@text "hi"`. Nothing
 appears on screen unless it is invoked. This folder has one page per element.
-It follows section 10 of `Wisp-Language-Spec.md`; the element table the
+It follows section 4.7 of `Wisp-Language-Spec.md`; the element table the
 compiler uses is `wispc/src/elements.rs`.
 
 | Element | HTML | Positional | Children | Page |

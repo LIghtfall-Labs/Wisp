@@ -67,7 +67,7 @@ cargo build --release
 | `wisp new name` | creates `name/app.wsp` |
 
 Examples are in [examples/](examples/): `hello`, `counter` (lists, `show`/`else`, imports, styles), `todos` (classes, `for`, `bind`), `themes` (runtime theme switch), `shapes` (inheritance), `layout` (maps, `@children`, `stack`). `examples/counter` is the two-file
-program from section 14 of the spec.
+program from an earlier draft of the spec's app example (section 11.2).
 
 ## The compiler in the browser
 
@@ -117,6 +117,28 @@ CSS, JS).
 - **Tree shaking.** Only widgets and helpers the script reaches are emitted. The
   proxy is emitted only when a program has a reactive list, map or object, and the
   list runtime only when it has a view `for`.
+
+## Where the compiler stands against Wisp Core
+
+The spec now describes **Wisp Core** (spec v0.5 Core), which replaces the earlier
+v0.4 to v0.6 drafts. The compiler still implements the earlier drafts, so these
+Core features are not built yet:
+
+- Directory imports (`import "./ui"`, `as` prefixes, same-directory widgets).
+  The compiler still imports single files.
+- An explicit `@Root` line in the entry file.
+- `hidden widget`.
+- `enum`, `match`, `result<T,E>`, `ok`/`err` and `try`.
+- `break` and `continue`, bit operators and `0x`/`0b`/`_` number literals.
+- String indexing and slicing, `code`, `from_code`, `index_of`, `starts_with`,
+  `ends_with`, `split`, `join`, `int.parse` and `float.parse`.
+- `--target script` for Node, Deno and Bun, with `fn main`.
+- `test`, `assert` and `wisp test`; `wisp check --json`; `wisp build --release`.
+- Core drops the view `for`'s `key:` argument. The compiler still accepts it.
+
+Browser services (`save`, `load`, `download`, `pick_files`, `wisp_build` and the
+rest), the frame `message` event and `string.replace` came from v0.6 and are kept in
+the spec (sections 9.4, 5.2 and 3.4).
 
 ## Where this implementation narrows or interprets the spec
 

@@ -2,7 +2,7 @@
 
 Wisp has two loops for ordinary code, `for` and `while`, and one for the view,
 a view `for` that draws one widget per item. This page covers all three. It
-follows section 7.6 of `Wisp-Language-Spec.md`.
+follows sections 6.1 and 6.3 of `Wisp-Language-Spec.md`.
 
 ## 1. `for` in code
 
