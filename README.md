@@ -28,7 +28,10 @@ Examples are in [examples/](examples). Other commands: `wisp build`, `check`,
 `fmt`, `new`.
 
 The language is described in [Wisp-Language-Spec.md](Wisp-Language-Spec.md). The
-grammar the parser implements is in [docs/grammar.md](docs/grammar.md).
+grammar the parser implements is in [docs/grammar.md](docs/grammar.md), and every
+type is listed in [docs/types.md](docs/types.md), and loops are covered in
+[docs/loops.md](docs/loops.md) and lists in [docs/lists.md](docs/lists.md). Each built-in element has a page in
+[docs/elements/](docs/elements/README.md).
 
 ```
 widget Counter(start: int = 0)
